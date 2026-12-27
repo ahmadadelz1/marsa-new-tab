@@ -1,0 +1,14 @@
+// What changed in each version, newest first. Shown once after an update, and in Settings under Help.
+export const NEWS = [
+  { version: '2.7.0', items: [
+    ['Folders open smoothly', 'A folder now grows out of its icon and shrinks back when you close it.'],
+    ['A short tour', 'New here, or want a refresher? Take the tour from Settings, under Help.'],
+    ['What’s new', 'After each update, a short list like this one shows what changed.'],
+  ] },
+  { version: '2.6.0', items: [['Google Drive backup', 'Sign in with Google in Settings, under Backup, to save your setup to your own Drive after every change.']] },
+  { version: '2.5.0', items: [
+    ['Edit and rearrange tasks', 'Click a task to change its text, or drag the dots beside it to move it.'],
+    ['Celebration sounds', 'Finishing a task makes a small pop, and finishing the last one makes a big one.'],
+  ] },
+  { version: '2.4.0', items: [['Weather', 'Choose your city in Settings to see the temperature beside the clock.']] },
+];

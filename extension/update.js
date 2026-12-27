@@ -1,6 +1,6 @@
 // For a copy loaded from a folder: when the files in that folder are newer than the running version, restart to use them.
 // Copies from a web store are updated by the browser, and there the two versions are always the same.
-const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 4; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0); return false; };
+export const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 4; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0); return false; };
 
 /** Returns true when the extension is about to restart. */
 export async function restartIfNewer() {
@@ -17,10 +17,10 @@ export async function restartIfNewer() {
   } catch { return false; }
 }
 
-/** The new version's number the first time it runs after an update, otherwise null. */
+/** The version that ran before, the first time a new one runs after an update. Otherwise null. */
 export async function justUpdated() {
   const { version } = chrome.runtime.getManifest(), { seen } = await chrome.storage.local.get('seen');
   if (seen === version) return null;
   await chrome.storage.local.set({ seen: version });
-  return seen ? version : null;
+  return seen ?? null;
 }

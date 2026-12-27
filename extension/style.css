@@ -192,3 +192,13 @@ input[type=text].title:hover, input[type=text].title:focus { border-color: var(-
 @media (max-width: 640px) { .page { padding-inline: 12px; } .folderdlg { padding-inline: 10px; } }
 @media (max-height: 560px) { #top { padding-top: 14px; } #date { display: none; } #search { margin-top: 10px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* tour and what's new */
+dialog.tour { inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; background: none; box-shadow: none; border-radius: 0; overflow: hidden; }
+dialog.tour::backdrop { background: none; }
+.spot { position: fixed; border-radius: 18px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax #05070cb8; transition: left .28s, top .28s, width .28s, height .28s; }
+.tourcard { position: fixed; width: 360px; max-width: calc(100vw - 32px); padding: 20px 22px; border-radius: 16px; background: var(--panel); box-shadow: 0 24px 70px #0009; transition: left .28s, top .28s; }
+.tourcard h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; } .tourcard p { margin: 0 0 18px; line-height: 1.5; }
+.tourcard .count { flex: 1; color: var(--muted); font-size: 13.5px; }
+.news h3 { margin: 18px 0 8px; } .news h3:first-child { margin-top: 0; }
+.news p { margin: 0 0 12px; line-height: 1.5; color: var(--muted); } .news b { display: block; color: var(--text); font-weight: 600; }

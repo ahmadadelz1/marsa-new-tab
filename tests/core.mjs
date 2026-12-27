@@ -4,7 +4,7 @@ const ctx=await chromium.launchPersistentContext(dir,{executablePath:process.env
 let fails=0;const ok=(n,c,x='')=>{if(!c)fails++;console.log(c?'PASS':'FAIL',n,c?'':x)};
 const reqs=[],errs=[];ctx.on('request',r=>reqs.push(r.url()));
 const sw=ctx.serviceWorkers()[0]??await ctx.waitForEvent('serviceworker');const id=sw.url().split('/')[2];console.log('id',id);
-const open=async()=>{const p=await ctx.newPage();p.on('console',m=>['error','warning'].includes(m.type())&&errs.push(m.text()));p.on('pageerror',e=>errs.push(String(e)));await p.goto('chrome://newtab');await p.waitForSelector('.tile');return p};
+const open=async()=>{const p=await ctx.newPage();p.on('console',m=>['error','warning'].includes(m.type())&&errs.push(m.text()));p.on('pageerror',e=>errs.push(String(e)));await p.goto('chrome://newtab');await p.waitForSelector('.tile');await p.waitForTimeout(60);if(await p.locator('dialog.tour').count()){await p.keyboard.press('Escape');await p.waitForSelector('dialog.tour',{state:'detached'})}return p};
 let p=await open();ok('takes over new tab',(await p.title())==='New Tab'&&await p.locator('#clock').isVisible());
 const names=()=>p.$$eval('.page',ps=>ps.map(x=>[...x.querySelectorAll('.label')].map(l=>l.textContent)));
 const T=n=>p.locator('#track .tile',{has:p.locator(`.label:text-is("${n}")`)});

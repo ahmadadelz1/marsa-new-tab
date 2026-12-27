@@ -9,7 +9,7 @@ const version = (p) => p.evaluate(() => globalThis.chrome?.runtime?.getManifest?
 const setVersion = (v) => { const f = ext + '/manifest.json', m = JSON.parse(fs.readFileSync(f)); const old = m.version; m.version = v; fs.writeFileSync(f, JSON.stringify(m)); return old; };
 const until = async (test) => { for (let i = 0; i < 50; i++) { if (await test()) return true; await new Promise((r) => setTimeout(r, 100)); } return false; };
 const ours = async () => (await Promise.all(c.pages().map(version))).filter((v) => v === '99.0.0').length;
-const a = await open(); await a.waitForSelector('.tile'); ok('first run shows no update message', await a.locator('.toast').count() === 0);
+const a = await open(); await a.waitForSelector('dialog.tour'); await a.keyboard.press('Escape'); ok('first run shows no update message', await a.locator('.toast').count() === 0);
 await a.evaluate(async () => { const { state } = await chrome.storage.local.get('state'); state.notes = 'keep me'; state._w = 'x'; await chrome.storage.local.set({ state }); });
 const real = setVersion('99.0.0'); const b = await open();
 ok('both open tabs come back on the new version', await until(async () => await ours() === 2), JSON.stringify(c.pages().map((p) => p.url())));

@@ -4,7 +4,9 @@ import * as drive from './drive.js';
 import * as google from './gdrive.js';
 import { SUGGESTIONS } from './suggestions.js';
 import { celebrate } from './confetti.js';
-import { restartIfNewer, justUpdated } from './update.js';
+import { restartIfNewer, justUpdated, newer } from './update.js';
+import { NEWS } from './news.js';
+import { startTour } from './tour.js';
 import { playSound } from './sound.js';
 import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
@@ -310,6 +312,29 @@ function dialog(cls, title, ...body) {
 }
 
 let openFolderId = null;
+const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The transform that puts an open folder exactly over its icon on the page. */
+function overIcon(d, id) {
+  const el = [...document.querySelectorAll('.page.current .tile')].find((t) => t.dataset.id === id)?.querySelector('.face');
+  const to = d.getBoundingClientRect(), from = el?.getBoundingClientRect();
+  if (!from?.width) return 'scale(.9)';
+  const dx = from.left + from.width / 2 - to.left - to.width / 2, dy = from.top + from.height / 2 - to.top - to.height / 2;
+  return `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+}
+function growFolder(d, id) {
+  if (lessMotion()) return;
+  const at = overIcon(d, id);
+  d.animate([{ transform: at, opacity: 0 }, { opacity: 1, offset: .35 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .9, .3, 1)' });
+  d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, pseudoElement: '::backdrop' });
+}
+function shrinkFolder(d, id) {
+  if (lessMotion()) { d.close(); return; }
+  d.dataset.closing = '';
+  d.getAnimations().forEach((a) => a.finish());
+  const timing = { duration: 170, easing: 'ease-in', fill: 'forwards' };
+  d.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, pseudoElement: '::backdrop' });
+  d.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .6 }, { transform: overIcon(d, id), opacity: 0 }], timing).finished.then(() => d.close(), () => {});
+}
 function openFolder(id, rename) {
   const at = locate(state, id);
   if (!at) return;
@@ -320,7 +345,16 @@ function openFolder(id, rename) {
   const d = dialog('folderbox', title, h('div', { class: 'grid' }));
   d.setAttribute('aria-label', 'Folder');
   d.addEventListener('close', () => { openFolderId = null; });
+  // The first Close, Esc or click outside plays the shrink; another one closes at once.
+  d.addEventListener('cancel', (e) => { if (e.target === d && !d.dataset.closing) { e.preventDefault(); shrinkFolder(d, id); } });
+  d.addEventListener('click', (e) => {
+    const r = d.getBoundingClientRect();
+    const outside = e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    if (d.dataset.closing || !(outside || e.target.closest('.x'))) return;
+    e.stopPropagation(); shrinkFolder(d, id);
+  }, true);
   refreshFolder();
+  growFolder(d, id);
   if (rename) title.select(); else d.querySelector('.tile')?.focus({ focusVisible: false });
 }
 function refreshFolder() {
@@ -658,6 +692,11 @@ function cityPicker(onpick) {
   return [h('form', { class: 'row', onsubmit: search }, input, h('button', { class: 'btn' }, 'Find')), list];
 }
 
+function showNews(news = NEWS) {
+  const d = dialog('newsbox', 'What’s new', h('div', { class: 'news' }, news.map((n) => [h('h3', {}, `Version ${n.version}`), ...n.items.map(([title, text]) => h('p', {}, h('b', {}, title), text))]).flat()),
+    h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn main', onclick: () => d.close() }, 'Got it')));
+  d.querySelector('.btn.main').focus({ focusVisible: false });
+}
 function openSettings() {
   const s = () => state.settings;
   const toggle = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'checkbox', role: 'switch', checked: s()[key], onchange: (e) => { s()[key] = e.target.checked; commit(); } }));
@@ -728,7 +767,9 @@ function openSettings() {
     group('Site names and icons', false, sites),
     group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,
       h('h3', {}, 'Backup file'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: exportBackup }, 'Save backup file'), h('button', { class: 'btn', onclick: () => pickFile('.json,application/json', importBackup) }, 'Restore backup')),
-      h('p', { class: 'note' }, 'Your setup is stored in this browser. Save a backup before you remove the extension.')));
+      h('p', { class: 'note' }, 'Your setup is stored in this browser. Save a backup before you remove the extension.')),
+    group('Help', false, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { d.close(); startTour(h); } }, 'Take the tour'), h('button', { type: 'button', class: 'btn', onclick: () => showNews() }, 'What’s new')),
+      h('p', { class: 'note' }, `Marsa New Tab ${chrome.runtime.getManifest().version}`)));
   d.redraw = () => { drawWalls(); drawBackup(); drawGoogle(); };
 }
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
@@ -928,7 +969,12 @@ if (!stored.state) save();
 render();
 $('home').hidden = false;
 setInterval(tick, 1000);
-justUpdated().then((v) => v && toast(`Updated to version ${v}.`));
+if (!stored.state) startTour(h);
+justUpdated().then((from) => {
+  if (!from) return;
+  const news = NEWS.filter((n) => newer(n.version, from));
+  if (news.length) showNews(news); else toast(`Updated to version ${chrome.runtime.getManifest().version}.`);
+});
 setInterval(() => state && !document.hidden && drawWeather(), 60e3);
 addEventListener('visibilitychange', () => state && !document.hidden && drawWeather());
 // A change made just before a tab closed may not have been backed up yet.
