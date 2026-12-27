@@ -4,6 +4,8 @@ import * as drive from './drive.js';
 import * as google from './gdrive.js';
 import { SUGGESTIONS } from './suggestions.js';
 import { celebrate } from './confetti.js';
+import { restartIfNewer, justUpdated } from './update.js';
+import { playSound } from './sound.js';
 import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
@@ -41,6 +43,7 @@ const UI = {
   panel: 'M3 4h18v16H3Zm2 2v12h8V6Zm10 0v12h4V6Z',
   check: 'M9.5 16.2 5.3 12l-1.800 1.800 6 6 11-11L18.700 7z',
   globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.100V8H7.200A12 12 0 0 1 11 4.100ZM13 4.100A12 12 0 0 1 16.800 8H13ZM5 10h6v4H4.300a8 8 0 0 1 0-4Zm8 0h6.700a8 8 0 0 1 0 4H13Zm-5.800 6H11v3.900A12 12 0 0 1 7.200 16ZM13 16h3.800a12 12 0 0 1-3.800 3.900Z',
+  grip: 'M8 5h3v3H8Zm5 0h3v3h-3ZM8 10.500h3v3H8Zm5 0h3v3h-3ZM8 16h3v3H8Zm5 0h3v3h-3Z',
   notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
 };
 
@@ -479,18 +482,71 @@ function todoPanel(title) {
   const list = h('ul', { class: 'todo' }), foot = h('div', { class: 'todofoot' });
   const input = h('input', { type: 'text', dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task' });
   const change = () => { save(); el.redraw(); syncPanels(el); };
+  let busy = false; // true while a task is being edited or dragged, so the list isn't rebuilt under it
+  const row = (t) => h('li', { class: t.done ? 'done' : '', 'data-id': t.id },
+    h('button', { class: 'grab', type: 'button', title: 'Drag to rearrange, or use the up and down arrow keys', 'aria-label': `Move ${t.text}`, onpointerdown: (e) => lift(e), onkeydown: (e) => nudge(e, t.id) }, svg(UI.grip)),
+    h('input', { type: 'checkbox', checked: t.done, 'aria-label': `Done: ${t.text}`, onchange: (e) => {
+      const task = state.todo.find((x) => x.id === t.id); if (!task) return;
+      task.done = e.target.checked;
+      const r = e.target.getBoundingClientRect(), all = state.todo.every((x) => x.done), s = state.settings;
+      change();
+      if (!task.done) return;
+      if (s.sound) playSound(all, s.volume);
+      if (s.celebrate) { celebrate(r.left + r.width / 2, r.top + r.height / 2, all); if (all) toast('All done. Well done!'); }
+    } }),
+    h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text)),
+    h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => { state.todo = state.todo.filter((x) => x.id !== t.id); change(); } }, svg(UI.close)));
+  const edit = (button, id) => {
+    const task = state.todo.find((x) => x.id === id); if (!task || busy) return;
+    busy = true;
+    const finish = (keep) => {
+      if (!busy) return; busy = false;
+      const text = field.value.trim(), now = state.todo.find((x) => x.id === id);
+      if (keep && text && now && text !== now.text) { now.text = text; change(); } else el.redraw();
+    };
+    const field = h('input', { type: 'text', class: 'edit', dir: 'auto', maxlength: 500, value: task.text, 'aria-label': 'Edit task', onblur: () => finish(true), onkeydown: (e) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault(); e.stopPropagation(); finish(e.key === 'Enter');
+      list.querySelector(`[data-id="${id}"] .text`)?.focus();
+    } });
+    button.replaceWith(field); field.focus(); field.setSelectionRange(field.value.length, field.value.length);
+  };
+  const reorder = (ids) => { // ignored if the list changed in another tab meanwhile
+    const by = new Map(state.todo.map((x) => [x.id, x]));
+    if (ids.length !== by.size || !ids.every((i) => by.has(i)) || ids.every((i, n) => state.todo[n].id === i)) return el.redraw();
+    state.todo = ids.map((i) => by.get(i)); change();
+  };
+  const nudge = (e, id) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!step) return;
+    e.preventDefault(); e.stopPropagation();
+    const ids = state.todo.map((x) => x.id), from = ids.indexOf(id), to = from + step;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]); reorder(ids);
+    list.querySelector(`[data-id="${id}"] .grab`)?.focus();
+  };
+  const lift = (e) => {
+    if (e.button || busy) return;
+    e.preventDefault(); busy = true;
+    const li = e.currentTarget.closest('li'), stop = new AbortController(), on = { signal: stop.signal };
+    li.classList.add('lifted'); document.body.classList.add('sorting');
+    let y = e.clientY, frame = 0;
+    const place = () => {
+      const box = list.getBoundingClientRect();
+      if (y < box.top + 24) list.scrollTop -= 8; else if (y > box.bottom - 24) list.scrollTop += 8;
+      const next = [...list.children].find((o) => { if (o === li) return false; const r = o.getBoundingClientRect(); return y < r.top + r.height / 2; }) ?? null;
+      if (li.nextElementSibling !== next) list.insertBefore(li, next);
+      frame = requestAnimationFrame(place);
+    };
+    const drop = (keep) => { stop.abort(); cancelAnimationFrame(frame); busy = false; document.body.classList.remove('sorting'); li.classList.remove('lifted'); if (keep) reorder([...list.children].map((o) => o.dataset.id)); else el.redraw(); };
+    addEventListener('pointermove', (m) => { y = m.clientY; }, on);
+    addEventListener('pointerup', (m) => { y = m.clientY; cancelAnimationFrame(frame); place(); drop(true); }, on);
+    addEventListener('pointercancel', () => drop(false), on); addEventListener('blur', () => drop(false), on);
+    frame = requestAnimationFrame(place);
+  };
   const el = h('section', { class: 'panel' }, title, h('form', { onsubmit: (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
   el.redraw = () => {
     if (title && document.activeElement !== title) title.value = state.todoTitle;
-    list.replaceChildren(...state.todo.map((t) => h('li', { class: t.done ? 'done' : '' },
-      h('label', {}, h('input', { type: 'checkbox', checked: t.done, onchange: (e) => {
-        const task = state.todo.find((x) => x.id === t.id); if (!task) return;
-        task.done = e.target.checked;
-        const r = e.target.getBoundingClientRect(), all = state.todo.every((x) => x.done);
-        change();
-        if (task.done && state.settings.celebrate) { celebrate(r.left + r.width / 2, r.top + r.height / 2, all); if (all) toast('All done. Well done!'); }
-      } }), h('span', { dir: 'auto' }, t.text)),
-      h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => { state.todo = state.todo.filter((x) => x.id !== t.id); change(); } }, svg(UI.close)))));
+    if (!busy) list.replaceChildren(...state.todo.map(row));
     const done = state.todo.filter((t) => t.done).length;
     foot.replaceChildren(h('span', {}, state.todo.length ? `${done} of ${state.todo.length} done` : 'Nothing to do yet.'),
       ...(done ? [h('button', { type: 'button', onclick: () => { const before = state.todo; state.todo = before.filter((t) => !t.done); change(); toast('Finished tasks cleared.', 'Undo', () => { state.todo = before; change(); }); } }, 'Clear finished')] : []));
@@ -667,7 +723,8 @@ function openSettings() {
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
     group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
     group('Tasks and notes', false, toggle('sidebar', 'Show beside the page'), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
-      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), toggle('celebrate', 'Celebrate finished tasks')),
+      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
+      (() => { const row = range('volume', 'Sound volume', 0, 100, 5); row.querySelector('input').addEventListener('change', () => playSound(false, s().volume)); return row; })()),
     group('Site names and icons', false, sites),
     group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,
       h('h3', {}, 'Backup file'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: exportBackup }, 'Save backup file'), h('button', { class: 'btn', onclick: () => pickFile('.json,application/json', importBackup) }, 'Restore backup')),
@@ -863,6 +920,7 @@ chrome.storage.onChanged.addListener((c, area) => {
   render(); refreshFolder(); syncPanels();
   document.querySelectorAll('dialog[open]').forEach((d) => d.redraw?.());
 });
+if (await restartIfNewer()) await new Promise(() => {}); // this page is replaced in a moment
 const stored = await chrome.storage.local.get(['state', 'wallpaper']);
 wallpaper = stored.wallpaper ?? null;
 state = stored.state ? sanitize(stored.state) : defaults();
@@ -870,6 +928,7 @@ if (!stored.state) save();
 render();
 $('home').hidden = false;
 setInterval(tick, 1000);
+justUpdated().then((v) => v && toast(`Updated to version ${v}.`));
 setInterval(() => state && !document.hidden && drawWeather(), 60e3);
 addEventListener('visibilitychange', () => state && !document.hidden && drawWeather());
 // A change made just before a tab closed may not have been backed up yet.

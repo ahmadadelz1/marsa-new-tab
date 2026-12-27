@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.4.0
+MARSA NEW TAB 2.5.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,
@@ -9,8 +9,9 @@ INSTALL IN EDGE OR CHROME
 4. Open a new tab. If Edge asks about the changed page, keep it.
 
 UPDATE
-When the files here are replaced with a newer version, click the reload arrow
-on the Marsa New Tab card at edge://extensions. Your icons stay.
+When the files here are replaced with a newer version, the extension notices the next
+time you open a new tab and restarts itself. Your icons stay. If it ever doesn't, click
+the reload arrow on the Marsa New Tab card at edge://extensions.
 
 RESTORE A BACKUP
 Settings > Backup > Restore backup, then choose your backup file.

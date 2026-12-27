@@ -135,9 +135,12 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; border-radiu
 .toast button { color: var(--accent); font-weight: 600; }
 
 .todo { list-style: none; margin: 0 0 14px; padding: 0; }
-.todo li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-.todo input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
-.todo label { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; } .todo span { overflow-wrap: anywhere; user-select: text; }
+.todo li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.todo input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.todo .text { flex: 1; min-width: 0; text-align: start; padding: 5px 6px; border-radius: 6px; cursor: text; } .todo .text:hover { background: var(--raised); } .todo span { overflow-wrap: anywhere; }
+.todo input[type=text].edit { flex: 1; min-width: 0; width: 0; padding: 4px 5px; }
+.grab { width: 20px; height: 28px; margin-inline: -6px -4px; flex: none; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; opacity: .55; border-radius: 6px; } .grab svg { width: 16px; height: 16px; } li:hover > .grab, .grab:focus-visible { opacity: 1; }
+.sorting, .sorting * { cursor: grabbing !important; user-select: none !important; } .todo .lifted { background: var(--raised); border-radius: 8px; box-shadow: 0 6px 18px #0007; position: relative; z-index: 1; }
 .todo .done span { text-decoration: line-through; color: var(--muted); }
 textarea.notes { height: min(46vh, 380px); resize: vertical; }
 
