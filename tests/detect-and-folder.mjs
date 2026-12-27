@@ -1,0 +1,43 @@
+import {chromium} from 'playwright';import path from 'path';import fs from 'fs';import os from 'os';import http from 'http';
+let fails=0;const ok=(n,c,x='')=>{if(!c)fails++;console.log(c?'PASS':'FAIL',n,c?'':x)};
+const png=fs.readFileSync('../extension/icons/128.png'),small=fs.readFileSync('../extension/icons/16.png');const hits=[];let delay=0;
+const srv=http.createServer(async(q,r)=>{hits.push([q.url,q.headers.cookie,q.headers.referer]);if(delay)await new Promise(z=>setTimeout(z,delay));const H=(b,t='text/html; charset=utf-8')=>{r.writeHead(200,{'content-type':t,'set-cookie':'a=1'});r.end(b)};
+ if(q.url==='/a')return H('<title>Learnwell | Learn anything</title><link rel="apple-touch-icon" href="/i.png"><script>window.x=1</script><img src="/leak.png">');
+ if(q.url==='/b')return H(Buffer.concat([Buffer.from('<meta charset="windows-1256"><title>'),Buffer.from([0xE3,0xD5,0xD1]),Buffer.from('</title><link rel="shortcut icon" href="/s.png">')]),'text/html');
+ if(q.url==='/c')return H('<title>Home - Svg Site</title><link rel=icon type="image/svg+xml" href="/v.svg">');
+ if(q.url==='/i.png')return H(png,'image/png');if(q.url==='/s.png')return H(small,'image/png');
+ if(q.url==='/v.svg')return H('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>','image/svg+xml');
+ r.writeHead(404,{'content-type':'text/html'});r.end('no')}).listen(8123);const B='http://localhost:8123';
+const launch=async e=>{const ext=path.resolve(e);const c=await chromium.launchPersistentContext(fs.mkdtempSync(os.tmpdir()+'/p-'),{executablePath:process.env.CH,headless:true,viewport:{width:1440,height:860},args:['--headless=new','--no-sandbox',`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
+ await c.addInitScript(()=>{window.showDirectoryPicker=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('Safe Infinity Backup',{create:true})});return c};
+const errs=[];const open=async c=>{const p=await c.newPage();p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>m.type()==='error'&&!/404|ERR_/.test(m.text())&&errs.push(m.text()));await p.goto('chrome://newtab');await p.waitForSelector('.tile');return p};
+const S=p=>p.evaluate(()=>chrome.storage.local.get('state').then(r=>r.state.pages.flat()));
+const files=p=>p.evaluate(async()=>{const d=await(await navigator.storage.getDirectory()).getDirectoryHandle('Safe Infinity Backup',{create:true});const o={};for await(const[n,f]of d.entries())o[n]=await(await f.getFile()).text();return o});
+const detectTests=async()=>{const c=await launch('.granted');const p=await open(c);
+ const add=async u=>{await p.click('#add');await p.locator('dialog input').first().fill(u)};
+ await add(B+'/a');await p.waitForSelector('dialog .face img',{timeout:5000});ok('name detected',await p.locator('dialog input').nth(1).inputValue()==='Learnwell',await p.locator('dialog input').nth(1).inputValue());
+ await p.screenshot({path:'shots/detect.png'});ok('page content not loaded',!hits.some(h=>h[0]==='/leak.png'));ok('no cookies or referrer sent',hits.every(h=>!h[1]&&!h[2]),JSON.stringify(hits));
+ await p.click('dialog .btn.main');let s=await S(p);ok('saved with icon',s.at(-1).name==='Learnwell'&&s.at(-1).icon.startsWith('data:image/png'));
+ await add(B+'/b');await p.waitForSelector('dialog .face img');ok('Arabic page name',await p.locator('dialog input').nth(1).inputValue()==='مصر',await p.locator('dialog input').nth(1).inputValue());
+ await p.locator('dialog input').first().fill(B+'/c');await p.waitForFunction(()=>document.querySelectorAll('dialog input')[1].value==='Svg Site',null,{timeout:4000});await p.waitForSelector('dialog .face img');ok('changing address redetects, svg icon',true);
+ await p.locator('dialog input').nth(1).fill('Mine');await p.locator('dialog input').first().fill(B+'/a');await p.waitForTimeout(1200);ok('typed name is kept',await p.locator('dialog input').nth(1).inputValue()==='Mine');await p.keyboard.press('Escape');
+ delay=700;await add(B+'/a');await p.waitForTimeout(700);await p.click('dialog .btn.main');await p.waitForTimeout(2500);s=await S(p);ok('late answer still applied',s.at(-1).icon?.startsWith('data:')&&s.at(-1).name==='Learnwell',JSON.stringify(s.at(-1)).slice(0,200));delay=0;
+ await add('http://localhost:9/x');await p.waitForFunction(()=>/did not give/.test(document.querySelector('.detect').textContent),null,{timeout:14000});ok('dead site handled',true);await p.click('dialog .btn.main');
+ await p.evaluate(async()=>{const{state}=await chrome.storage.local.get('state');state.pages[0].push({id:'zz',type:'link',name:'Old',url:'http://localhost:8123/a',icon:null,color:null,text:null});state._w='t';await chrome.storage.local.set({state})});await p.waitForTimeout(200);
+ await p.click('#settings');await p.evaluate(()=>document.querySelectorAll('.side details').forEach(d=>d.open=true));await p.click('text=Find missing icons');await p.waitForFunction(()=>/Found/.test(document.querySelector('.side').textContent),null,{timeout:14000});ok('find missing icons',(await S(p)).find(i=>i.name==='Old').icon?.startsWith('data:'),await p.locator('.side .note').first().textContent());
+ await p.screenshot({path:'shots/set1.png'});await c.close()};
+const driveTests=async()=>{const c=await launch('../extension');let p=await open(c);
+ await p.click('#add');const n0=hits.length;await p.locator('dialog input').first().fill('example.org');await p.waitForTimeout(700);ok('asks before detecting',await p.locator('dialog >> text=Detect name and icon').isVisible());await p.screenshot({path:'shots/ask.png'});await p.keyboard.press('Escape');
+ await p.click('#settings');await p.evaluate(()=>document.querySelectorAll('.side details').forEach(d=>d.open=true));await p.click('text=Choose a folder');await p.waitForSelector('.toast');let f=await files(p);ok('first backup written',Object.keys(f).length===1&&JSON.parse(Object.values(f)[0]).state.pages.length>0,JSON.stringify(Object.keys(f)));
+ await p.waitForTimeout(200);await p.locator('text=Folder on this computer').first().scrollIntoViewIfNeeded();await p.screenshot({path:'shots/set2.png'});await p.keyboard.press('Escape');
+ const T=async t=>{await p.locator('#track .tile',{has:p.locator(`.label:text-is("${t}")`)}).click({button:'right'});await p.click('.menu >> text=Remove')};
+ await T('Maps');await p.waitForTimeout(2200);ok('change backed up by itself',!Object.values(await files(p))[0].includes('maps.google.com'));
+ await T('Gmail');await p.close();p=await open(c);await p.waitForTimeout(2200);ok('change before closing tab is caught up',!Object.values(await files(p))[0].includes('mail.google.com'));
+ // old dated files pruned, foreign files untouched
+ await p.evaluate(async()=>{const d=await(await navigator.storage.getDirectory()).getDirectoryHandle('Safe Infinity Backup');for(let i=1;i<=31;i++){await d.getFileHandle(`safe-infinity-backup-2025-01-${String(i).padStart(2,'0')}.json`,{create:true})}await d.getFileHandle('thesis.docx',{create:true})});
+ await p.click('#settings');await p.evaluate(()=>document.querySelectorAll('.side details').forEach(d=>d.open=true));await p.click('text=Back up now');await p.waitForTimeout(500);let k=Object.keys(await files(p));ok('keeps newest 30, leaves other files',k.length===31&&k.includes('thesis.docx')&&!k.includes('safe-infinity-backup-2025-01-01.json'),k.length);
+ // existing backup is not overwritten: simulate a fresh computer
+ await p.click('.side >> text=Stop');await p.evaluate(async()=>{const{state}=await chrome.storage.local.get('state');state.pages=[[{id:'q',type:'link',name:'Fresh',url:'https://fresh.example/'}]];state._w='t';await chrome.storage.local.set({state})});await p.waitForTimeout(1800);
+ await p.click('.side >> text=Choose a folder');await p.waitForSelector('text=This folder already has a backup');await p.screenshot({path:'shots/exists.png'});await p.click('text=Restore the backup');await p.waitForTimeout(800);
+ ok('restore on a new computer',(await S(p)).some(i=>i.name==='WhatsApp'));ok('backup not overwritten by fresh setup',!Object.values(await files(p)).some(t=>t.includes('fresh.example')));await c.close()};
+await Promise.all([detectTests(),driveTests()]);ok('no page errors',!errs.length,errs.join('\n'));srv.close();console.log(fails?fails+' FAILED':'ALL PASSED');process.exit()

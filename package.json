@@ -1,0 +1,16 @@
+{
+  "name": "marsa-new-tab",
+  "version": "2.2.0",
+  "private": true,
+  "description": "A private new tab page for Chrome and Edge",
+  "scripts": {
+    "build": "node tools/build-assets.js",
+    "test": "node tests/run.mjs",
+    "package": "node tools/package.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "si-new": "npm:simple-icons@16.41.0",
+    "simple-icons": "9.21.0"
+  }
+}

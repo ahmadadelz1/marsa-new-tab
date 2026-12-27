@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Tab</title>
+<link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="wall" aria-hidden="true"></div>
+<div id="dim" aria-hidden="true"></div>
+<main id="home" hidden>
+  <header id="top">
+    <div id="clock" role="timer" aria-live="off"><span id="time"></span><span id="ampm"></span></div>
+    <div id="date" dir="auto"></div>
+    <form id="search" role="search">
+      <button type="button" id="engine" aria-haspopup="menu"></button>
+      <input id="q" type="text" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <button type="submit" id="go" aria-label="Search"></button>
+    </form>
+  </header>
+  <div id="viewport"><div id="track"></div></div>
+  <nav id="dots" aria-label="Pages"></nav>
+</main>
+<aside id="dock-left" class="dock" aria-label="Left sidebar" hidden></aside>
+<aside id="dock-right" class="dock" aria-label="Right sidebar" hidden></aside>
+<div id="tools">
+  <button id="panelbtn"></button>
+  <button id="add" aria-label="Add a shortcut" title="Add a shortcut"></button>
+  <button id="settings" aria-label="Settings" title="Settings"></button>
+</div>
+</body>
+</html>

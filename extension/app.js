@@ -1,0 +1,813 @@
+import { ICONS, HOSTS } from './icons.js';
+import { canDetect, allowDetect, stopDetect, detect, pictureFrom } from './detect.js';
+import * as drive from './drive.js';
+import * as google from './gdrive.js';
+import { SUGGESTIONS } from './suggestions.js';
+import { celebrate } from './confetti.js';
+import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const TAB = uid();
+let state, wallpaper = null, page = 0, drag = null, suppressClick = false;
+
+/* ---------- small helpers ---------- */
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value' || k === 'checked') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((x) => x != null && x !== false));
+  return el;
+}
+function svg(d, evenodd) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(s.namespaceURI, 'path');
+  p.setAttribute('d', d); if (evenodd) p.setAttribute('fill-rule', 'evenodd');
+  s.append(p); return s;
+}
+const UI = {
+  plus: 'M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z',
+  close: 'M5.6 4.2 12 10.6l6.4-6.4 1.4 1.4-6.4 6.4 6.4 6.4-1.4 1.4-6.4-6.4-6.4 6.4-1.4-1.4 6.4-6.4-6.4-6.4z',
+  search: 'M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z',
+  sliders: 'M3 6h9.2a3 3 0 0 1 5.6 0H21v2h-3.2a3 3 0 0 1-5.6 0H3Zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM3 16h3.2a3 3 0 0 1 5.6 0H21v2h-9.200a3 3 0 0 1-5.6 0H3Zm6 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
+  todo: 'M9.500 16.200 5.300 12l-1.800 1.800 6 6 11-11L18.700 7z',
+  panel: 'M3 4h18v16H3Zm2 2v12h8V6Zm10 0v12h4V6Z',
+  check: 'M9.5 16.2 5.3 12l-1.800 1.800 6 6 11-11L18.700 7z',
+  globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.100V8H7.200A12 12 0 0 1 11 4.100ZM13 4.100A12 12 0 0 1 16.800 8H13ZM5 10h6v4H4.300a8 8 0 0 1 0-4Zm8 0h6.700a8 8 0 0 1 0 4H13Zm-5.800 6H11v3.900A12 12 0 0 1 7.200 16ZM13 16h3.800a12 12 0 0 1-3.800 3.900Z',
+  notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
+};
+
+function save() {
+  state._w = TAB;
+  queueBackup();
+  return chrome.storage.local.set({ state, changedAt: Date.now() }).catch(() => toast('Could not save. The browser storage is full.'));
+}
+function commit() { tidy(state); save(); render(); }
+
+let toastTimer;
+function toast(text, action, fn) {
+  document.querySelector('.toast')?.remove();
+  clearTimeout(toastTimer);
+  const el = h('div', { class: 'toast', role: 'status' }, h('span', {}, text),
+    action && h('button', { onclick: () => { el.remove(); fn(); } }, action));
+  topLayer().append(el);
+  toastTimer = setTimeout(() => el.remove(), 7000);
+}
+const topLayer = () => [...document.querySelectorAll('dialog[open]')].pop() ?? document.body;
+
+/* ---------- icons ---------- */
+const brands = Object.entries(HOSTS).sort((a, b) => b[0].length - a[0].length);
+function brandOf(url) {
+  const host = hostOf(url);
+  if (!isWeb(url)) return null;
+  const full = host + new URL(url).pathname;
+  const byPath = brands.find(([k]) => k.includes('/') && (full === k || full.startsWith(k + '/')));
+  if (byPath) return byPath[1];
+  const parts = host.split('.');
+  while (parts.length > 1) { const s = HOSTS[parts.join('.')]; if (s) return s; parts.shift(); }
+  return null;
+}
+function inkFor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= .04 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .55 ? '#1b1b1b' : '#fff';
+}
+const glyphs = (t) => [...new Intl.Segmenter().segment(t)].map((x) => x.segment);
+const colorFor = (text) => COLORS[[...text].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % COLORS.length];
+
+function face(item, cls = 'face') {
+  if (item.type === 'folder') return h('span', { class: 'face folder' }, item.items.slice(0, 4).map((i) => face(i, 'mini')));
+  const el = h('span', { class: cls });
+  const paint = (bg) => { el.style.background = bg; el.style.color = inkFor(bg); };
+  if (item.type === 'app') { paint(item.app === 'todo' ? '#2f6db3' : '#f3c64e'); el.append(svg(UI[item.app], true)); return el; }
+  if (item.icon?.startsWith('data:')) { el.append(h('img', { src: item.icon, alt: '', draggable: 'false' })); return el; }
+  const brand = item.icon === 'letter' ? null : brandOf(item.url);
+  if (brand) { paint(ICONS[brand][1]); el.append(svg(ICONS[brand][2])); return el; }
+  paint(item.color ?? colorFor(hostOf(item.url) || item.name));
+  const text = item.text || glyphs(item.name.trim() || hostOf(item.url) || '?')[0].toLocaleUpperCase(), n = glyphs(text).length;
+  el.append(h('span', { class: `letter${n > 4 ? ' l5' : n > 2 ? ' l3' : n > 1 ? ' l2' : ''}`, dir: 'auto' }, text));
+  return el;
+}
+
+/* ---------- opening things ---------- */
+const isWeb = (url) => /^https?:/.test(url);
+const IN_EDGE = / Edg\//.test(navigator.userAgent);
+function openUrl(url, newTab, background) {
+  // Browser pages have different names in Edge and Chrome.
+  if (!isWeb(url)) url = IN_EDGE ? url.replace(/^chrome:/, 'edge:') : url.replace(/^edge:\/\/favorites/, 'chrome://bookmarks').replace(/^edge:/, 'chrome:');
+  if (newTab) chrome.tabs.create({ url, active: !background });
+  else if (isWeb(url)) location.href = url;
+  else chrome.tabs.update({ url });
+}
+function activate(item, e) {
+  if (item.type === 'folder') openFolder(item.id);
+  else if (item.type === 'app') (item.app === 'todo' ? openTodo : openNotes)();
+  else openUrl(item.url, state.settings.newTab || e.ctrlKey || e.metaKey, e.ctrlKey || e.metaKey);
+}
+
+/* ---------- grid ---------- */
+function tile(item) {
+  const isLink = item.type === 'link';
+  // Buttons, not <a href>: browsers quietly pre-connect to a link's site when it is hovered or pressed.
+  const el = h('button', {
+    class: 'tile' + (drag?.live && drag.id === item.id ? ' dragging' : ''), 'data-id': item.id, title: isLink ? `${item.name}\n${item.url}` : item.name,
+    type: 'button', role: isLink ? 'link' : null,
+    onclick: (e) => { if (!suppressClick) activate(item, e); },
+    onauxclick: (e) => { if (e.button === 1 && isLink) openUrl(item.url, true, true); },
+    onmousedown: (e) => { if (e.button === 1) e.preventDefault(); },
+    oncontextmenu: (e) => { e.preventDefault(); if (!drag?.live) itemMenu(item, e, el); },
+    onpointerdown: (e) => startDrag(e, item, el),
+  }, face(item), h('span', { class: 'label', dir: 'auto' }, item.name));
+  return el;
+}
+
+function render() {
+  const s = state.settings;
+  root.style.setProperty('--icon', s.icon + 'px');
+  root.style.setProperty('--radius', s.round + '%');
+  root.style.setProperty('--label', s.labelSize + 'px');
+  root.style.setProperty('--label-color', s.labelColor);
+  root.style.setProperty('--speed', (s.pageAnim === 'none' ? 0 : s.animSpeed) + 'ms');
+  const room = drawSidebar(), pad = innerWidth <= 640 ? 24 : 120;
+  root.style.setProperty('--cols', Math.max(2, Math.min(s.cols, Math.floor((room - pad) / (s.icon + 36)))));
+  root.style.setProperty('--rows', s.rows);
+  $('track').dataset.anim = s.pageAnim;
+  Object.assign($('clock').style, { color: s.clockColor, fontSize: `min(${s.clockSize}px, 26vh, ${Math.round(room * (s.seconds ? 0.15 : 0.22))}px)`, fontFamily: FONTS[s.clockFont][1], fontWeight: s.clockWeight });
+  Object.assign($('date').style, { color: s.dateColor, fontSize: s.dateSize + 'px', fontFamily: FONTS[s.dateFont][1] });
+  document.body.classList.toggle('no-labels', !s.showLabels);
+  $('clock').hidden = !s.showClock; $('date').hidden = !s.showDate; $('search').hidden = !s.showSearch;
+  const picked = s.engines.map((k) => ENGINES[k][0]), more = picked.length - 1, lead = s.engine === 'default' ? 'the web' : picked[0];
+  $('engine').replaceChildren(engineIcon(s.engine), ...(more ? [h('span', { class: 'badge' }, '+' + more)] : []));
+  $('engine').title = `Searching with ${picked.join(', ')}. Click to change.`; $('engine').setAttribute('aria-label', `Search engine: ${picked.join(', ')}`);
+  $('q').placeholder = more > 1 ? `Search ${lead} and ${more} more` : more ? `Search ${lead} and ${picked[1]}` : s.engine === 'default' ? 'Search the web or type an address' : `Search ${picked[0]} or type an address`;
+  $('q').setAttribute('aria-label', $('q').placeholder);
+  $('dim').style.opacity = s.dim / 100;
+  $('wall').style.filter = s.blur ? `blur(${s.blur}px)` : '';
+  $('wall').style.inset = `${-2 * s.blur}px`; // hides the soft edge that blurring leaves
+  const custom = s.wall === 'custom' && wallpaper;
+  const image = `url("${custom ? wallpaper : `wallpapers/${s.wall === 'custom' ? 'dusk' : s.wall}.svg`}")`;
+  if ($('wall').dataset.src !== image.slice(0, 200) + image.length) { $('wall').style.backgroundImage = image; $('wall').dataset.src = image.slice(0, 200) + image.length; }
+
+  const scrolls = [...document.querySelectorAll('.page')].map((p) => p.scrollTop);
+  $('track').replaceChildren(...state.pages.map((items) => h('section', { class: 'page' },
+    items.length ? h('div', { class: 'grid' }, items.map(tile))
+      : drag ? h('div', { class: 'grid' })
+      : h('div', { class: 'empty' }, h('p', {}, 'No shortcuts here yet.'), h('button', { class: 'btn main', onclick: () => editLink() }, 'Add a shortcut')))));
+  document.querySelectorAll('.page').forEach((p, i) => { p.scrollTop = scrolls[i] ?? 0; });
+  $('dots').replaceChildren(...(state.pages.length > 1 ? state.pages.map((_, i) => h('button', { class: 'dot', 'aria-label': `Page ${i + 1}`, onclick: () => goTo(i) })) : []));
+  goTo(page);
+  tick();
+}
+let moveTimer;
+function goTo(n) {
+  const from = page;
+  page = Math.max(0, Math.min(n, state.pages.length - 1));
+  const all = [...$('track').children];
+  const place = () => all.forEach((p, i) => { p.inert = i !== page; p.classList.toggle('current', i === page); p.classList.toggle('prev', i < page); p.classList.toggle('next', i > page); });
+  if (from !== page && all[from] && state.settings.pageAnim !== 'none') {
+    clearTimeout(moveTimer);
+    all.forEach((p, i) => p.classList.toggle('moving', i === from || i === page));
+    void $('track').offsetWidth; // start the animation from where the pages are now
+    moveTimer = setTimeout(() => all.forEach((p) => p.classList.remove('moving')), state.settings.animSpeed + 40);
+  }
+  place();
+  [...$('dots').children].forEach((d, i) => { i === page ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'); });
+}
+
+/* ---------- drag and drop ---------- */
+function startDrag(e, item, el) {
+  suppressClick = false;
+  if (e.button !== 0 || e.pointerType === 'touch' || e.ctrlKey) return;
+  drag = { id: item.id, item, x: e.clientX, y: e.clientY, live: false, source: el, before: structuredClone(state.pages) };
+}
+function tilesIn(dlg) { return [...(dlg ?? $('track').children[page]).querySelectorAll('.tile')]; }
+function findTarget(x, y) {
+  const dlg = document.querySelector('dialog.folderbox[open]');
+  let best = null, dist = Infinity;
+  for (const t of tilesIn(dlg)) {
+    const r = t.querySelector('.face').getBoundingClientRect();
+    const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2), d = Math.hypot(dx, dy * 1.6);
+    if (d < dist) { dist = d; best = { t, dx, dy, r }; }
+  }
+  if (!best) return dlg ? null : { kind: 'end', page };
+  const id = best.t.dataset.id;
+  if (id === drag.id) return null;
+  const mergeable = !dlg && drag.item.type !== 'folder' && Math.abs(best.dx) < best.r.width * .3 && Math.abs(best.dy) < best.r.height * .5;
+  return mergeable ? { kind: 'merge', id, el: best.t } : { kind: 'insert', id, after: best.dx > 0, el: best.t };
+}
+function clearMarks() { document.querySelectorAll('.merge,.before,.after').forEach((e) => e.classList.remove('merge', 'before', 'after')); }
+function flip(dir) {
+  if (dir > 0 && page === state.pages.length - 1) { if (!state.pages[page].length) return; state.pages.push([]); render(); }
+  goTo(page + dir);
+}
+addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.live) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    drag.live = true;
+    drag.source.classList.add('dragging');
+    drag.ghost = h('div', { class: 'tile ghost' }, face(drag.item));
+    topLayer().append(drag.ghost);
+  }
+  const { clientX: x, clientY: y } = e;
+  drag.ghost.style.transform = `translate(calc(${x}px - 50%), calc(${y}px - var(--icon) / 2))`;
+  const dlg = document.querySelector('dialog.folderbox[open]');
+  if (dlg) {
+    const r = dlg.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) { dlg.close(); document.body.append(drag.ghost); }
+  }
+  clearMarks();
+  drag.target = findTarget(x, y);
+  const t = drag.target;
+  if (t?.el) t.el.classList.add(t.kind === 'merge' ? 'merge' : t.after ? 'after' : 'before');
+  const area = $('viewport').getBoundingClientRect();
+  const dir = document.querySelector('dialog[open]') ? 0 : x < area.left + 44 ? -1 : x > area.right - 44 ? 1 : 0;
+  if (dir !== drag.dir) { clearInterval(drag.timer); drag.dir = dir; if (dir) drag.timer = setInterval(() => { flip(dir); drag.target = findTarget(x, y); }, 650); }
+});
+function endDrag(apply) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.live) return;
+  clearInterval(d.timer); d.ghost.remove(); clearMarks();
+  suppressClick = true; setTimeout(() => { suppressClick = false; }, 50);
+  if (!apply) state.pages = d.before;
+  else if (d.target) move(state, d.id, d.target);
+  commit();
+  refreshFolder();
+}
+addEventListener('pointerup', () => endDrag(true));
+addEventListener('pointercancel', () => endDrag(false));
+addEventListener('blur', () => endDrag(false));
+
+/* ---------- menus ---------- */
+function menu(x, y, entries) {
+  document.querySelector('.menu')?.remove();
+  const el = h('div', { class: 'menu', role: 'menu', popover: 'auto' }, entries.filter(Boolean).map(([label, fn, cls, icon]) =>
+    h('button', { role: 'menuitem', class: cls, onclick: () => { el.remove(); fn(); } }, icon, label)));
+  el.addEventListener('toggle', (e) => { if (e.newState === 'closed') el.remove(); });
+  el.addEventListener('keydown', (e) => {
+    const b = [...el.children], i = b.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus(); }
+  });
+  topLayer().append(el);
+  el.showPopover();
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
+  el.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
+  el.firstChild.focus();
+}
+function itemMenu(item, e, el) {
+  const at = locate(state, item.id);
+  if (!at) return;
+  const r = el.getBoundingClientRect();
+  const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [r.left + 30, r.top + 30];
+  const isLink = item.type === 'link';
+  const toPage = (n) => { move(state, item.id, { kind: 'end', page: n }); page = n; commit(); };
+  menu(x, y, [
+    isLink && ['Open in new tab', () => openUrl(item.url, true)],
+    item.type === 'folder' && ['Open all in new tabs', () => item.items.filter((i) => i.type === 'link').forEach((i) => chrome.tabs.create({ url: i.url, active: false }))],
+    isLink && ['Edit', () => editLink(item.id)],
+    item.type === 'folder' && ['Rename', () => openFolder(item.id, true)],
+    at.folder && ['Take out of folder', () => { move(state, item.id, { kind: 'insert', id: at.folder.id, after: true }); commit(); refreshFolder(); }],
+    !at.folder && at.page > 0 && ['Move to previous page', () => toPage(at.page - 1)],
+    !at.folder && (at.page < state.pages.length - 1 || at.list.length > 1) && ['Move to next page', () => toPage(at.page + 1)],
+    ['Remove', () => remove(item.id), 'bad'],
+  ]);
+}
+function remove(id) {
+  const at = locate(state, id);
+  if (!at) return;
+  const before = structuredClone(state.pages);
+  at.list.splice(at.index, 1);
+  commit(); refreshFolder();
+  toast(`Removed ${at.item.name}.`, 'Undo', () => { state.pages = before; commit(); refreshFolder(); });
+}
+
+/* ---------- dialogs ---------- */
+function dialog(cls, title, ...body) {
+  const d = h('dialog', { class: cls, onclick: (e) => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+  }, onclose: () => d.remove() });
+  const head = h('div', { class: 'head' }, typeof title === 'string' ? h('h2', {}, title) : title,
+    h('button', { class: 'x', type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, svg(UI.close)));
+  if (typeof title === 'string') d.setAttribute('aria-label', title);
+  d.append(h('div', { class: cls.includes('folderbox') ? 'folderdlg' : 'dlg' }, head, ...body));
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+let openFolderId = null;
+function openFolder(id, rename) {
+  const at = locate(state, id);
+  if (!at) return;
+  openFolderId = id;
+  const title = h('input', { type: 'text', class: 'title', dir: 'auto', maxlength: 80, value: at.item.name, 'aria-label': 'Folder name',
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+    onchange: (e) => { const f = locate(state, id); if (f) { f.item.name = e.target.value.trim() || 'Folder'; e.target.value = f.item.name; commit(); } } });
+  const d = dialog('folderbox', title, h('div', { class: 'grid' }));
+  d.setAttribute('aria-label', 'Folder');
+  d.addEventListener('close', () => { openFolderId = null; });
+  refreshFolder();
+  if (rename) title.select(); else d.querySelector('.tile')?.focus({ focusVisible: false });
+}
+function refreshFolder() {
+  const d = document.querySelector('dialog.folderbox[open]');
+  if (!d) return;
+  const at = openFolderId && locate(state, openFolderId);
+  if (!at) { d.close(); return; }
+  d.querySelector('.grid').replaceChildren(...at.item.items.map(tile));
+}
+
+function pickFile(accept, fn) {
+  const i = h('input', { type: 'file', accept, onchange: () => i.files[0] && fn(i.files[0]) });
+  i.click();
+}
+/** Shrinks a picture locally and returns it as a data address. */
+async function readPicture(file, max, type, square) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const w = img.naturalWidth || max, ht = img.naturalHeight || max, k = Math.min(1, max / Math.max(w, ht));
+    const c = document.createElement('canvas'), W = Math.round(w * k), H = Math.round(ht * k);
+    c.width = square ? Math.max(W, H) : W; c.height = square ? c.width : H;
+    c.getContext('2d').drawImage(img, (c.width - W) / 2, (c.height - H) / 2, W, H);
+    return c.toDataURL(type, .86);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Puts an item on the current page, or the first page with room. Returns its id. */
+function addItem(data) {
+  const item = { id: uid(), ...data }, cap = state.settings.cols * state.settings.rows;
+  if (state.pages[page].length < cap) state.pages[page].push(item);
+  else { const free = state.pages.findIndex((p) => p.length < cap); page = free < 0 ? state.pages.push([]) - 1 : free; state.pages[page].push(item); }
+  return item.id;
+}
+/** Fills in name or icon from the site after a shortcut was already added. */
+async function fillLater(id, url, job, setName) {
+  const res = await job, it = locate(state, id)?.item;
+  if (!it || it.url !== url) return;
+  let changed = false;
+  if (res.icon && !it.icon && !it.text) { it.icon = res.icon; changed = true; }
+  if (res.name && setName) { it.name = res.name; changed = true; }
+  if (changed) { commit(); refreshFolder(); }
+}
+const sameSite = (url) => { const u = new URL(url); return hostOf(url) + u.pathname.replace(/\/$/, ''); };
+/** The list of well-known sites. One click adds a site, a second click takes it off again. */
+function suggestionBox() {
+  let group = 'Popular', filter = '';
+  const chips = h('div', { class: 'chips', role: 'tablist', 'aria-label': 'Categories' }), grid = h('div', { class: 'sgrid' });
+  const everything = [...new Map(Object.values(SUGGESTIONS).flat().map((x) => [x[1], x])).values()];
+  const el = h('section', { class: 'suggest', 'aria-label': 'Suggested sites' }, chips, grid);
+  const draw = () => {
+    const have = new Map(state.pages.flat().flatMap((i) => i.items ?? [i]).filter((i) => i.type === 'link' && isWeb(i.url)).map((i) => [sameSite(i.url), i.id]));
+    const list = filter ? everything.filter(([n, u]) => `${n} ${u}`.toLowerCase().includes(filter)) : SUGGESTIONS[group];
+    chips.hidden = !!filter;
+    chips.replaceChildren(...Object.keys(SUGGESTIONS).map((g) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(g === group), onclick: () => { group = g; draw(); chips.querySelector('[aria-selected=true]').focus(); } }, g)));
+    grid.replaceChildren(...(list.length ? list.map(([name, address]) => {
+      const url = cleanUrl(address), id = have.get(sameSite(url));
+      return h('button', { type: 'button', class: 'site', 'data-site': address, 'aria-pressed': String(!!id), title: id ? `${name} is on your page. Click to remove it.` : `Add ${name}`, onclick: async () => {
+        if (id) { remove(id); draw(); return; }
+        const added = addItem({ type: 'link', name, url, icon: null, color: null, text: null });
+        commit(); draw(); grid.querySelector(`[data-site="${address}"]`)?.focus();
+        if (!brandOf(url) && await canDetect()) fillLater(added, url, detect(url), false);
+      } }, face({ type: 'link', name, url, icon: null }, 'mini'), h('span', {}, name), h('span', { class: 'tick' }, svg(UI.check)));
+    }) : [h('p', { class: 'note' }, 'No suggestion matches. You can still add this address.')]));
+  };
+  el.filter = (t) => { filter = cleanUrl(t) && !everything.some(([n, u]) => u.startsWith(t.toLowerCase())) ? '' : t.trim().toLowerCase(); draw(); };
+  draw();
+  return el;
+}
+
+function editLink(id) {
+  const old = id && locate(state, id)?.item;
+  const draft = { type: 'link', name: old?.name ?? '', url: old?.url ?? '', icon: old?.icon ?? null, color: old?.color ?? null, text: old?.text ?? null };
+  const preview = h('div'), sw = h('div', { class: 'swatches' }), err = h('p', { class: 'err', role: 'alert' });
+  const found = { url: old?.url ?? null, name: null, icon: null }; // what the site itself reported, and for which address
+  let nameTyped = !!old, job = null, timer;
+  const autoName = () => { const u = cleanUrl(url.value); return u ? (found.url === u && found.name) || (ICONS[brandOf(u)]?.[0] ?? hostOf(u)) : ''; };
+  const status = h('div', { class: 'detect', role: 'status' });
+  const look = async () => {
+    const u = cleanUrl(url.value);
+    if (!u || !isWeb(u) || found.url === u) return;
+    if (!await canDetect()) {
+      status.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: async () => { if (await allowDetect().catch(() => false)) look(); } }, 'Detect name and icon'),
+        h('span', {}, 'Your browser will ask you to allow this once.'));
+      return;
+    }
+    if (found.icon && draft.icon === found.icon) draft.icon = null;
+    Object.assign(found, { url: u, name: null, icon: null });
+    status.replaceChildren('Looking up the name and icon…'); show();
+    const mine = job = detect(u, !brandOf(u));
+    const res = await mine;
+    if (job !== mine) return;
+    job = null; found.name = res.name; found.icon = res.icon;
+    if (res.icon && !draft.icon && !draft.text) draft.icon = res.icon;
+    if (!nameTyped && res.name) name.value = res.name;
+    status.replaceChildren(...(res.name || res.icon ? [] : ['This site did not give a name or icon. You can set them yourself.']));
+    show();
+  };
+  const show = () => {
+    const u = cleanUrl(url.value) ?? '';
+    preview.replaceChildren(face({ ...draft, url: u, name: name.value.trim() || autoName() || '?' }));
+    name.placeholder = autoName();
+    const lettered = !draft.icon?.startsWith('data:') && (draft.icon === 'letter' || !brandOf(u));
+    sw.hidden = words.hidden = !lettered;
+    sw.replaceChildren(...(draft.color && !COLORS.includes(draft.color) ? [draft.color, ...COLORS] : COLORS).map((c, i) => { const b = h('button', { type: 'button', class: 'sw', 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(draft.color === c), onclick: () => { draft.color = c; show(); } }); b.style.background = c; return b; }));
+    letter.hidden = lettered; auto.hidden = !(draft.icon || (old && !brandOf(u)));
+  };
+  const url = h('input', { type: 'text', value: draft.url, placeholder: 'example.com', spellcheck: 'false', autocomplete: 'off', oninput: () => { suggest?.filter(url.value); err.textContent = ''; status.replaceChildren(); if (!nameTyped) name.value = ''; if (found.icon && draft.icon === found.icon) draft.icon = null; job = null; if (found.url !== cleanUrl(url.value)) found.url = null; show(); clearTimeout(timer); timer = setTimeout(look, 500); } });
+  const name = h('input', { type: 'text', dir: 'auto', value: draft.name, maxlength: 80, autocomplete: 'off', oninput: () => { nameTyped = !!name.value.trim(); show(); } });
+  const words = h('input', { type: 'text', class: 'words', dir: 'auto', maxlength: 12, value: draft.text ?? '', placeholder: 'Icon text or emoji', 'aria-label': 'Icon text or emoji', autocomplete: 'off', oninput: () => { draft.text = words.value.trim() || null; show(); } });
+  const letter = h('button', { type: 'button', class: 'btn', onclick: () => { draft.icon = 'letter'; show(); } }, 'Use text');
+  const auto = h('button', { type: 'button', class: 'btn', onclick: () => { draft.icon = null; draft.text = null; draft.color = null; words.value = ''; found.url = null; show(); look(); } }, 'Detect again');
+  const upload = h('button', { type: 'button', class: 'btn', onclick: () => pickFile('image/*', async (f) => {
+    try { draft.icon = await readPicture(f, 192, 'image/png', true); show(); } catch { err.textContent = 'That file could not be read as a picture.'; }
+  }) }, 'Choose picture');
+  const linkBox = h('div', { class: 'fromlink', hidden: true });
+  const linkInput = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'https://example.com/picture.png', 'aria-label': 'Picture link',
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); useLink(); } } });
+  const useLink = async () => {
+    const u = cleanUrl(linkInput.value);
+    if (!u || !isWeb(u)) { err.textContent = 'Enter the link of a picture, starting with https.'; linkInput.focus(); return; }
+    if (!await allowDetect().catch(() => false)) { err.textContent = 'The browser needs your OK before it can fetch a picture.'; return; }
+    err.textContent = ''; status.replaceChildren('Getting the picture…');
+    try { draft.icon = await pictureFrom(u); linkBox.hidden = true; linkInput.value = ''; show(); } catch { err.textContent = 'No picture was found at that link. Right-click the picture and choose “Copy image link”.'; }
+    status.replaceChildren();
+  };
+  linkBox.append(linkInput, h('button', { type: 'button', class: 'btn', onclick: useLink }, 'Use'));
+  const fromLink = h('button', { type: 'button', class: 'btn', onclick: () => { linkBox.hidden = !linkBox.hidden; if (!linkBox.hidden) linkInput.focus(); } }, 'Picture link');
+  const form = h('form', { onsubmit: (e) => {
+    e.preventDefault();
+    const u = cleanUrl(url.value);
+    if (!u) { err.textContent = 'Enter a web address, such as example.com.'; url.focus(); return; }
+    const data = { ...draft, url: u, name: name.value.trim() || autoName() };
+    const at = id && locate(state, id);
+    if (at) Object.assign(at.item, data);
+    const target = at ? id : addItem(data), late = found.url === u && job;
+    d.close(); commit(); refreshFolder();
+    if (late) fillLater(target, u, late, !nameTyped); // the site answered after the dialog was closed
+  } },
+  h('label', { class: 'field' }, h('span', {}, 'Address'), url), err, status,
+  h('label', { class: 'field' }, h('span', {}, 'Name'), name),
+  h('div', { class: 'look' }, preview, h('div', {}, h('div', { class: 'row' }, upload, fromLink, letter, auto), linkBox, words, sw)),
+  h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn main' }, old ? 'Save' : 'Add shortcut')));
+  const suggest = old ? null : suggestionBox();
+  const d = dialog(old ? '' : 'addbox', old ? 'Edit shortcut' : 'Add a shortcut', ...(old ? [form] : [h('div', { class: 'split' }, form, suggest)]));
+  d.addEventListener('close', () => clearTimeout(timer));
+  show(); url.focus(); url.select();
+}
+
+/* ---------- to-do and notes: the same panels are used in the sidebar and in pop-ups ---------- */
+const panels = new Set();
+function syncPanels(except) { for (const p of panels) { if (!p.isConnected) panels.delete(p); else if (p !== except) p.redraw(); } }
+function titleInput(key, fallback) {
+  return h('input', { type: 'text', class: 'title', dir: 'auto', maxlength: 60, value: state[key], 'aria-label': `${fallback} title`, title: 'Click to rename',
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+    onchange: (e) => { state[key] = e.target.value.trim() || fallback; e.target.value = state[key]; save(); syncPanels(); } });
+}
+function todoPanel(title) {
+  const list = h('ul', { class: 'todo' }), foot = h('div', { class: 'todofoot' });
+  const input = h('input', { type: 'text', dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task' });
+  const change = () => { save(); el.redraw(); syncPanels(el); };
+  const el = h('section', { class: 'panel' }, title, h('form', { onsubmit: (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
+  el.redraw = () => {
+    if (title && document.activeElement !== title) title.value = state.todoTitle;
+    list.replaceChildren(...state.todo.map((t) => h('li', { class: t.done ? 'done' : '' },
+      h('label', {}, h('input', { type: 'checkbox', checked: t.done, onchange: (e) => {
+        const task = state.todo.find((x) => x.id === t.id); if (!task) return;
+        task.done = e.target.checked;
+        const r = e.target.getBoundingClientRect(), all = state.todo.every((x) => x.done);
+        change();
+        if (task.done && state.settings.celebrate) { celebrate(r.left + r.width / 2, r.top + r.height / 2, all); if (all) toast('All done. Well done!'); }
+      } }), h('span', { dir: 'auto' }, t.text)),
+      h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => { state.todo = state.todo.filter((x) => x.id !== t.id); change(); } }, svg(UI.close)))));
+    const done = state.todo.filter((t) => t.done).length;
+    foot.replaceChildren(h('span', {}, state.todo.length ? `${done} of ${state.todo.length} done` : 'Nothing to do yet.'),
+      ...(done ? [h('button', { type: 'button', onclick: () => { const before = state.todo; state.todo = before.filter((t) => !t.done); change(); toast('Finished tasks cleared.', 'Undo', () => { state.todo = before; change(); }); } }, 'Clear finished')] : []));
+  };
+  panels.add(el); el.redraw(); el.focusInput = () => input.focus();
+  return el;
+}
+function notesPanel(title) {
+  let timer;
+  const flush = () => { if (!timer) return; clearTimeout(timer); timer = null; if (state.notes !== area.value) { state.notes = area.value; save(); syncPanels(el); } };
+  const area = h('textarea', { class: 'notes', dir: 'auto', maxlength: 200000, value: state.notes, 'aria-label': 'Notes', placeholder: 'Write anything. It saves as you type.', oninput: () => { clearTimeout(timer); timer = setTimeout(flush, 300); }, onblur: () => flush() });
+  const el = h('section', { class: 'panel grow' }, title, area);
+  el.redraw = () => { if (title && document.activeElement !== title) title.value = state.notesTitle; if (!timer && (document.activeElement !== area || !document.hasFocus())) area.value = state.notes; };
+  addEventListener('pagehide', () => { if (timer) flush(); });
+  panels.add(el); el.flush = flush; el.focusInput = () => area.focus();
+  return el;
+}
+function openTodo() { const p = todoPanel(), d = dialog('todobox', titleInput('todoTitle', 'To-do'), p); d.setAttribute('aria-label', 'To-do'); p.focusInput(); }
+function openNotes() { const p = notesPanel(), d = dialog('notesbox', titleInput('notesTitle', 'Notes'), p); d.setAttribute('aria-label', 'Notes'); d.addEventListener('close', p.flush); p.focusInput(); }
+
+const docked = {}; // the two sidebar panels, kept so that moving one never loses what is being typed
+const dockSides = () => {
+  const { sidebar, todoSide, notesSide } = state.settings;
+  if (!sidebar) return { todo: 'off', notes: 'off' };
+  const narrow = innerWidth <= 900 && todoSide !== 'off' && notesSide !== 'off'; // no room for two sidebars
+  return { todo: todoSide, notes: narrow ? todoSide : notesSide };
+};
+/** Places tasks and notes in the left and right sidebars. Returns the width left for the page. */
+function drawSidebar() {
+  const at = dockSides(), order = state.settings.sidebarTop === 'notes' ? ['notes', 'todo'] : ['todo', 'notes'];
+  docked.todo ??= todoPanel(titleInput('todoTitle', 'To-do')); docked.notes ??= notesPanel(titleInput('notesTitle', 'Notes'));
+  const used = ['left', 'right'].filter((side) => at.todo === side || at.notes === side);
+  const width = used.length === 2 ? Math.round(Math.max(240, Math.min(340, innerWidth * 0.21))) : 340;
+  const push = innerWidth > 900 ? width : 0; // on a small window the sidebar covers the page instead
+  for (const side of ['left', 'right']) {
+    const bar = $('dock-' + side), want = order.filter((k) => at[k] === side).map((k) => docked[k]);
+    if (want.length !== bar.children.length || want.some((el, i) => bar.children[i] !== el)) {
+      docked.notes.flush(); bar.replaceChildren(...want);
+      for (const el of want) { panels.add(el); el.redraw(); }
+    }
+    bar.hidden = !want.length;
+    root.style.setProperty('--' + side, (want.length ? push : 0) + 'px');
+  }
+  root.style.setProperty('--dock', width + 'px');
+  const shown = used.length > 0, button = $('panelbtn');
+  button.setAttribute('aria-pressed', String(shown)); button.title = shown ? 'Hide tasks and notes' : 'Show tasks and notes';
+  button.setAttribute('aria-label', button.title);
+  return innerWidth - used.length * push;
+}
+function toggleSidebar() {
+  const s = state.settings, shown = s.sidebar && (s.todoSide !== 'off' || s.notesSide !== 'off');
+  s.sidebar = !shown;
+  if (!shown && s.todoSide === 'off' && s.notesSide === 'off') Object.assign(s, { todoSide: DEFAULT_SETTINGS.todoSide, notesSide: DEFAULT_SETTINGS.notesSide });
+  commit();
+}
+
+function openSettings() {
+  const s = () => state.settings;
+  const toggle = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'checkbox', role: 'switch', checked: s()[key], onchange: (e) => { s()[key] = e.target.checked; commit(); } }));
+  const range = (key, label, min, max, step = 1) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'range', min, max, step, value: s()[key],
+    oninput: (e) => { s()[key] = +e.target.value; render(); }, onchange: () => commit() }));
+  const count = (key, label, min, max) => h('label', { class: 'opt' }, h('span', {}, label), h('select', { onchange: (e) => { s()[key] = +e.target.value; commit(); } },
+    Array.from({ length: max - min + 1 }, (_, i) => h('option', { value: String(min + i), selected: s()[key] === min + i }, String(min + i)))));
+  const pick = (key, label, options, style) => h('label', { class: 'opt' }, h('span', {}, label), h('select', { onchange: (e) => { s()[key] = e.target.value; commit(); } },
+    Object.entries(options).map(([k, n]) => { const o = h('option', { value: k, selected: s()[key] === k }, Array.isArray(n) ? n[0] : n); if (style) o.style.fontFamily = n[1]; return o; })));
+  const color = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'color', value: s()[key], oninput: (e) => { s()[key] = e.target.value; render(); }, onchange: () => commit() }));
+  const place = (key, label) => { const row = pick(key, label, SIDES); row.querySelector('select').addEventListener('change', (e) => { if (e.target.value !== 'off' && !s().sidebar) { s().sidebar = true; commit(); d.querySelectorAll('.opt').forEach((o) => { if (o.textContent === 'Show beside the page') o.querySelector('input').checked = true; }); } }); return row; };
+  const group = (title, open, ...kids) => h('details', { open }, h('summary', {}, title), ...kids);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches && h('p', { class: 'note' }, 'Windows has animation effects turned off, so page animations and confetti are skipped. Turn them on under Settings > Accessibility > Visual effects.');
+  const walls = h('div', { class: 'walls' });
+  const drawWalls = () => walls.replaceChildren(...Object.entries(WALLS).map(([k, n]) => {
+    const b = h('button', { type: 'button', class: 'wallbtn', 'aria-label': n, title: n, 'aria-pressed': String(s().wall === k), onclick: () => { s().wall = k; commit(); drawWalls(); } });
+    b.style.backgroundImage = `url("wallpapers/${k}.svg")`; return b;
+  }), ...(wallpaper ? [(() => { const b = h('button', { type: 'button', class: 'wallbtn', 'aria-label': 'Your picture', title: 'Your picture', 'aria-pressed': String(s().wall === 'custom'), onclick: () => { s().wall = 'custom'; commit(); drawWalls(); } }); b.style.backgroundImage = `url("${wallpaper}")`; return b; })()] : []));
+  drawWalls();
+  const sites = h('div'), backup = h('div'), gbox = h('div');
+  const drawSites = async () => {
+    const on = await canDetect();
+    const note = h('p', { class: 'note' }, on ? 'When you add a shortcut, the extension reads that site once for its name and icon.' : 'Off. Turning it on lets the extension read the sites you add, once each, for their name and icon.');
+    sites.replaceChildren(h('div', { class: 'row' },
+      on && h('button', { class: 'btn', onclick: async (e) => { e.target.disabled = true; note.textContent = 'Looking for icons…'; const [n, all] = await findMissing(); await drawSites(); sites.querySelector('.note').textContent = all ? `Found ${n} of ${all} missing icons.` : 'No icons are missing.'; } }, 'Find missing icons'),
+      h('button', { class: 'btn', onclick: async () => { await (on ? stopDetect() : allowDetect()).catch(() => {}); drawSites(); } }, on ? 'Turn off' : 'Turn on')), note);
+  };
+  const drawBackup = async () => {
+    const dir = await drive.getFolder().catch(() => null), { backupAt } = await chrome.storage.local.get('backupAt');
+    const ok = dir && await drive.allowed(dir).catch(() => false);
+    const last = backupAt ? `Last backup: ${when(backupAt)}.` : '';
+    backup.replaceChildren(h('div', { class: 'row' },
+      dir && h('button', { class: 'btn', onclick: async () => { if (await backupNow(true)) toast('Backup saved.'); drawBackup(); } }, ok ? 'Back up now' : 'Resume backup'),
+      h('button', { class: 'btn', onclick: async () => { await connectFolder(); drawBackup(); } }, dir ? 'Change folder' : 'Choose a folder'),
+      dir && h('button', { class: 'btn', onclick: async () => { await drive.setFolder(null); drawBackup(); } }, 'Stop')),
+    h('p', { class: 'note' }, dir ? `${ok ? 'Backing up after every change to' : 'Paused. The browser needs your OK to write to'} the folder “${dir.name}”. ${last}`
+      : 'Saves a backup after every change to a folder you choose, such as one that Google Drive for desktop or OneDrive syncs.'));
+  };
+  const drawGoogle = async () => {
+    if (!google.available()) { gbox.replaceChildren(h('p', { class: 'note' }, 'Signing in with Google is not set up in this copy yet.')); return; }
+    const acc = await google.account(), { googleAt } = await chrome.storage.local.get('googleAt');
+    const busy = (fn) => async (e) => { e.target.disabled = true; await fn(); drawGoogle(); };
+    gbox.replaceChildren(h('div', { class: 'row' }, ...(acc ? [
+      h('button', { class: 'btn', onclick: busy(async () => { if (await googleNow(true)) toast('Backup saved to Google Drive.'); }) }, 'Back up now'),
+      h('button', { class: 'btn', onclick: busy(() => google.signOut()) }, 'Sign out')] : [h('button', { class: 'btn main', onclick: busy(connectGoogle) }, 'Sign in with Google')])),
+    h('p', { class: 'note' }, acc ? `Signed in as ${acc.email}. ${googleAt ? `Last backup: ${when(googleAt)}.` : 'No backup yet.'}`
+      : 'Backs up your shortcuts, folders, settings, to-do list and notes to your own Google Drive after every change. The extension can only see the files it creates there.'));
+  };
+  drawSites(); drawBackup(); drawGoogle();
+  const d = dialog('side', 'Settings',
+    group('Wallpaper', true, walls,
+      h('button', { class: 'btn', onclick: () => pickFile('image/*', async (f) => {
+        try { wallpaper = await readPicture(f, 2560, 'image/jpeg'); await chrome.storage.local.set({ wallpaper }); s().wall = 'custom'; commit(); drawWalls(); } catch { toast('That file could not be used as a wallpaper.'); }
+      }) }, 'Use your own picture'),
+      range('dim', 'Darken', 0, 70), range('blur', 'Blur', 0, 40)),
+    group('Icons and pages', false, count('cols', 'Columns', 3, 12), count('rows', 'Rows on each page', 1, 8), range('icon', 'Icon size', 48, 104, 4), range('round', 'Roundness', 0, 50),
+      toggle('showLabels', 'Show names'), color('labelColor', 'Name color'), range('labelSize', 'Name size', 10, 22),
+      pick('pageAnim', 'Page animation', ANIMATIONS), range('animSpeed', 'Animation length', 120, 1200, 20), still, toggle('newTab', 'Open sites in a new tab')),
+    group('Clock', false, toggle('showClock', 'Show clock'), toggle('clock24', '24-hour clock'), toggle('seconds', 'Show seconds'), pick('clockFont', 'Font', FONTS, true), range('clockWeight', 'Thickness', 200, 800, 100), range('clockSize', 'Size', 32, 220, 2), color('clockColor', 'Color')),
+    group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
+    group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
+    group('Tasks and notes', false, toggle('sidebar', 'Show beside the page'), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }),
+      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one.'), toggle('celebrate', 'Celebrate finished tasks')),
+    group('Site names and icons', false, sites),
+    group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,
+      h('h3', {}, 'Backup file'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: exportBackup }, 'Save backup file'), h('button', { class: 'btn', onclick: () => pickFile('.json,application/json', importBackup) }, 'Restore backup')),
+      h('p', { class: 'note' }, 'Your setup is stored in this browser. Save a backup before you remove the extension.')));
+  d.redraw = () => { drawWalls(); drawBackup(); drawGoogle(); };
+}
+const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+async function findMissing() {
+  const todo = state.pages.flat().flatMap((i) => i.items ?? [i]).filter((i) => i.type === 'link' && isWeb(i.url) && !i.icon && !i.text && !brandOf(i.url)).map((i) => [i.id, i.url]);
+  const got = await Promise.all(todo.map(async ([id, url]) => [id, url, (await detect(url)).icon]));
+  let n = 0;
+  for (const [id, url, icon] of got) { const it = locate(state, id)?.item; if (icon && it?.url === url && !it.icon) { it.icon = icon; n++; } }
+  if (n) { commit(); refreshFolder(); }
+  return [n, todo.length];
+}
+const backupText = () => { const { _w, ...clean } = state; return JSON.stringify({ app: 'marsa-new-tab', state: clean, wallpaper }); };
+
+let backupTimer, backupHold = false;
+let googleTimer, googlePaused = false;
+function queueBackup() {
+  clearTimeout(backupTimer); backupTimer = setTimeout(() => backupNow(false), 1500);
+  clearTimeout(googleTimer); googleTimer = setTimeout(() => googleNow(false), 5000);
+}
+/** Uploads a backup to the signed-in Google account. Opens a Google window only when the person clicked something. */
+async function googleNow(asked) {
+  clearTimeout(googleTimer);
+  if (backupHold || !google.available() || !await google.account()) return false;
+  const at = Date.now();
+  try { await google.write(backupText(), asked); await chrome.storage.local.set({ googleAt: at }); googlePaused = false; return true; } catch (e) {
+    if (asked) toast(e.status === 403 ? 'Google Drive refused the backup. Your Drive may be full.' : 'The backup to Google Drive did not finish. Check your connection and try again.');
+    else if (!googlePaused && navigator.onLine) { googlePaused = true; toast('Google Drive backup is paused.', 'Resume', async () => { if (await googleNow(true)) toast('Backup saved to Google Drive.'); }); }
+    return false;
+  }
+}
+async function connectGoogle() {
+  backupHold = true;
+  try {
+    await google.signIn();
+    const last = await google.newest(), text = last && await last.text();
+    if (text && text !== backupText()) {
+      const restore = await askRestore('Your Google Drive already has a backup', last.when);
+      if (restore === null) { await google.signOut(); return; }
+      if (restore) await importBackup({ text: async () => text });
+    }
+  } catch (e) {
+    await google.signOut();
+    toast(e.message === 'scope' ? 'Tick the Google Drive box when signing in, so the backup can be saved.' : 'Google sign-in did not finish.'); return;
+  } finally { backupHold = false; }
+  if (await googleNow(true)) toast('Signed in. Your setup is backed up to Google Drive.');
+}
+/** Asks which side to keep. Resolves to true (restore), false (keep this one) or null (closed). */
+function askRestore(title, time) {
+  return new Promise((done) => {
+    let choice = null;
+    const b = (label, v, cls) => h('button', { type: 'button', class: cls, onclick: () => { choice = v; d.close(); } }, label);
+    const d = dialog('', title, h('p', {}, `The newest one was saved ${time ? new Date(time).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' }) : 'earlier'}. Which setup do you want to keep?`),
+      h('div', { class: 'row end' }, b('Keep what I have here', false, 'btn'), b('Restore the backup', true, 'btn main')));
+    d.addEventListener('close', () => done(choice));
+  });
+}
+/** Saves to the chosen folder. Only asks for permission when the person clicked something. */
+async function backupNow(asked) {
+  clearTimeout(backupTimer);
+  if (backupHold) return false;
+  try {
+    const dir = await drive.getFolder();
+    if (!dir) return false;
+    if (!await drive.allowed(dir, asked)) { if (!asked) pausedToast(); return false; }
+    const at = Date.now();
+    await drive.writeBackup(dir, backupText());
+    await chrome.storage.local.set({ backupAt: at });
+    return true;
+  } catch { toast('The backup could not be saved. Check that the folder still exists.'); return false; }
+}
+let pausedShown = false;
+function pausedToast() {
+  if (pausedShown) return;
+  pausedShown = true;
+  toast('Folder backup is paused.', 'Resume', async () => { pausedShown = false; if (await backupNow(true)) toast('Backup saved.'); });
+}
+async function connectFolder() {
+  let dir;
+  try { dir = await drive.pickFolder(); } catch (e) { if (e.name !== 'AbortError') toast('That folder could not be used. Try a new folder inside My Drive.'); return; }
+  const file = await drive.newest(dir).catch(() => null);
+  if (file && await file.text() !== backupText()) {
+    // Never overwrite an existing backup before asking which side to keep.
+    backupHold = true;
+    const restore = await askRestore('This folder already has a backup', file.lastModified);
+    if (restore === null) { backupHold = false; return; }
+    if (restore) await importBackup(file);
+    backupHold = false;
+  }
+  await drive.setFolder(dir);
+  if (await backupNow(true)) toast('Backup is on. Your setup was saved to the folder.');
+}
+
+function exportBackup() {
+  const a = h('a', { href: URL.createObjectURL(new Blob([backupText()], { type: 'application/json' })), download: `marsa-backup-${new Date().toLocaleDateString('en-CA')}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function importBackup(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { /* handled below */ }
+  if (!['marsa-new-tab', 'safe-infinity-new-tab'].includes(data?.app) || // the second is this extension's earlier name
+     !Array.isArray(data.state?.pages)) { toast('That is not a Marsa New Tab backup file.'); return; }
+  const before = state, beforeWall = wallpaper;
+  const put = async (st, w) => { state = st; wallpaper = w; page = 0; syncPanels(); await (w ? chrome.storage.local.set({ wallpaper: w }) : chrome.storage.local.remove('wallpaper')); commit(); };
+  document.querySelector('dialog.side')?.close();
+  const w = typeof data.wallpaper === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data.wallpaper) ? data.wallpaper : null;
+  await put(sanitize(data.state), w);
+  toast('Backup restored.', 'Undo', () => put(before, beforeWall));
+}
+
+/* ---------- clock, search, keys ---------- */
+function tick() {
+  const now = new Date(), s = state.settings;
+  const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: s.clock24 ? 'h23' : 'h12' }).formatToParts(now);
+  const get = (t) => parts.find((p) => p.type === t)?.value ?? '';
+  $('time').textContent = `${s.clock24 ? get('hour').padStart(2, '0') : get('hour')}:${get('minute')}${s.seconds ? ':' + get('second') : ''}`;
+  $('ampm').textContent = get('dayPeriod');
+  $('date').textContent = new Intl.DateTimeFormat('en-GB', DATES[s.dateStyle][1]).format(now);
+}
+function engineIcon(k) {
+  const [name, , slug] = ENGINES[k], i = ICONS[slug];
+  const el = i ? svg(i[2]) : k === 'default' ? svg(UI.globe, true) : h('span', { class: 'el' }, name[0]);
+  el.style.color = i ? i[1] : '#44546a';
+  return el;
+}
+function searchIn(k, text, where) { // where: 'here', 'tab' or 'background'
+  if (k === 'default') { chrome.search.query({ text, disposition: where === 'here' ? 'CURRENT_TAB' : 'NEW_TAB' }); return; }
+  openUrl(ENGINES[k][1] + encodeURIComponent(text), where !== 'here', where === 'background');
+}
+$('search').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('q').value.trim(), { engines, newTab } = state.settings;
+  if (!text) return;
+  const url = cleanUrl(text);
+  if (url) openUrl(url, newTab);
+  else if (engines.length === 1) searchIn(engines[0], text, newTab ? 'tab' : 'here');
+  else { [...engines].sort((a) => (a === 'default' ? -1 : 1)).forEach((k) => searchIn(k, text, k === 'default' ? 'tab' : 'background')); $('q').select(); }
+});
+function engineMenu() {
+  document.querySelector('.menu')?.remove();
+  const r = $('search').getBoundingClientRect(), s = state.settings;
+  const groups = Object.groupBy(Object.keys(ENGINES), (k) => ENGINES[k][3]);
+  const mark = () => el.querySelectorAll('[data-engine]').forEach((b) => b.setAttribute('aria-checked', String(s.engines.includes(b.dataset.engine))));
+  const choose = (k, many) => {
+    if (!many) { s.engines = [k]; el.remove(); } else if (!s.engines.includes(k)) s.engines.push(k); else if (s.engines.length > 1) s.engines = s.engines.filter((x) => x !== k);
+    s.engine = s.engines[0]; commit(); if (many) mark(); else $('q').focus();
+  };
+  const el = h('div', { class: 'menu engines', role: 'menu', popover: 'auto' },
+    h('p', { class: 'hint' }, 'Hold Ctrl and click to search several at once.'),
+    h('div', { class: 'cols' }, Object.entries(groups).map(([g, keys]) => h('div', { class: 'grp', role: 'group', 'aria-label': g }, h('h4', {}, g), keys.map((k) => {
+      const icon = h('span', { class: 'chip' }, engineIcon(k));
+      return h('button', { role: 'menuitemcheckbox', 'data-engine': k, onclick: (e) => choose(k, e.ctrlKey || e.metaKey) }, icon, h('span', { class: 'nm' }, ENGINES[k][0]), h('span', { class: 'tick' }, svg(UI.check)));
+    })))));
+  el.addEventListener('toggle', (e) => { if (e.newState === 'closed') el.remove(); });
+  document.body.append(el); el.showPopover(); mark();
+  el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = r.bottom + 8 + 'px'; el.style.maxHeight = innerHeight - r.bottom - 20 + 'px';
+}
+$('engine').addEventListener('click', engineMenu);
+$('go').append(svg(UI.search)); $('add').append(svg(UI.plus)); $('settings').append(svg(UI.sliders, true));
+$('add').addEventListener('click', () => editLink());
+$('panelbtn').append(svg(UI.panel, true));
+$('panelbtn').addEventListener('click', toggleSidebar);
+$('settings').addEventListener('click', openSettings);
+$('viewport').addEventListener('contextmenu', (e) => { if (e.target.closest('.tile')) return; e.preventDefault(); menu(e.clientX, e.clientY, [['Add a shortcut', () => editLink()], ['Settings', openSettings]]); });
+let wheelAt = 0;
+$('viewport').addEventListener('wheel', (e) => {
+  const p = $('track').children[page], dy = e.deltaY || e.deltaX;
+  if (e.ctrlKey || Math.abs(dy) < 8) return;
+  if (!e.deltaX && (dy > 0 ? p.scrollTop + p.clientHeight < p.scrollHeight - 2 : p.scrollTop > 1)) { wheelAt = Date.now(); return; }
+  if (Date.now() - wheelAt < Math.max(450, state.settings.animSpeed)) return;
+  wheelAt = Date.now(); goTo(page + Math.sign(dy));
+}, { passive: true });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && drag?.live) { e.preventDefault(); endDrag(false); return; }
+  if (document.querySelector('dialog[open]') || e.target.closest('input,textarea,.menu') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === '/') { e.preventDefault(); $('q').focus(); }
+  else if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(page + 1);
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(page - 1);
+});
+addEventListener('resize', () => state && !drag && render());
+
+/* ---------- start ---------- */
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area !== 'local' || !state) return;
+  if (c.wallpaper) wallpaper = c.wallpaper.newValue ?? null;
+  if (c.state?.newValue && c.state.newValue._w !== TAB) { endDrag(false); state = sanitize(c.state.newValue); }
+  else if (!c.wallpaper) return;
+  render(); refreshFolder(); syncPanels();
+  document.querySelectorAll('dialog[open]').forEach((d) => d.redraw?.());
+});
+const stored = await chrome.storage.local.get(['state', 'wallpaper']);
+wallpaper = stored.wallpaper ?? null;
+state = stored.state ? sanitize(stored.state) : defaults();
+if (!stored.state) save();
+render();
+$('home').hidden = false;
+setInterval(tick, 1000);
+// A change made just before a tab closed may not have been backed up yet.
+const { changedAt = 0, backupAt = 0, googleAt = 0 } = await chrome.storage.local.get(['changedAt', 'backupAt', 'googleAt']);
+if (changedAt > backupAt || changedAt > googleAt) queueBackup();

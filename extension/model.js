@@ -1,0 +1,199 @@
+// Data rules: defaults, validation, and moving items around. No page code here.
+// id: [name, address, icon, group]. 'default' uses whatever search engine the browser is set to.
+export const ENGINES = {
+  default: ['Browser default', null, null, 'Web'],
+  google: ['Google', 'https://www.google.com/search?q=', 'google', 'Web'],
+  bing: ['Bing', 'https://www.bing.com/search?q=', 'microsoftbing', 'Web'],
+  duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/?q=', 'duckduckgo', 'Web'],
+  brave: ['Brave Search', 'https://search.brave.com/search?q=', 'brave', 'Web'],
+  yahoo: ['Yahoo', 'https://search.yahoo.com/search?p=', 'yahoo', 'Web'],
+  ecosia: ['Ecosia', 'https://www.ecosia.org/search?q=', 'ecosia', 'Web'],
+  startpage: ['Startpage', 'https://www.startpage.com/sp/search?query=', 'startpage', 'Web'],
+  yandex: ['Yandex', 'https://yandex.com/search/?text=', null, 'Web'],
+  images: ['Google Images', 'https://www.google.com/search?udm=2&q=', 'google', 'Web'],
+  chatgpt: ['ChatGPT', 'https://chatgpt.com/?q=', 'openai', 'Ask AI'],
+  claude: ['Claude', 'https://claude.ai/new?q=', 'claude', 'Ask AI'],
+  perplexity: ['Perplexity', 'https://www.perplexity.ai/search?q=', 'perplexity', 'Ask AI'],
+  wikipedia: ['Wikipedia', 'https://en.wikipedia.org/w/index.php?search=', 'wikipedia', 'Learn'],
+  scholar: ['Google Scholar', 'https://scholar.google.com/scholar?q=', 'googlescholar', 'Learn'],
+  pubmed: ['PubMed', 'https://pubmed.ncbi.nlm.nih.gov/?term=', 'pubmed', 'Learn'],
+  translate: ['Translate', 'https://translate.google.com/?sl=auto&op=translate&text=', 'googletranslate', 'Learn'],
+  github: ['GitHub', 'https://github.com/search?q=', 'github', 'Learn'],
+  stackoverflow: ['Stack Overflow', 'https://stackoverflow.com/search?q=', 'stackoverflow', 'Learn'],
+  youtube: ['YouTube', 'https://www.youtube.com/results?search_query=', 'youtube', 'Media and social'],
+  spotify: ['Spotify', 'https://open.spotify.com/search/', 'spotify', 'Media and social'],
+  reddit: ['Reddit', 'https://www.reddit.com/search/?q=', 'reddit', 'Media and social'],
+  x: ['X', 'https://x.com/search?q=', 'x', 'Media and social'],
+  facebook: ['Facebook', 'https://www.facebook.com/search/top?q=', 'facebook', 'Media and social'],
+  pinterest: ['Pinterest', 'https://www.pinterest.com/search/pins/?q=', 'pinterest', 'Media and social'],
+  linkedin: ['LinkedIn', 'https://www.linkedin.com/search/results/all/?keywords=', 'linkedin', 'Media and social'],
+  maps: ['Google Maps', 'https://www.google.com/maps/search/?api=1&query=', 'googlemaps', 'Places and shopping'],
+  amazon: ['Amazon', 'https://www.amazon.com/s?k=', 'amazon', 'Places and shopping'],
+  amazoneg: ['Amazon Egypt', 'https://www.amazon.eg/s?k=', 'amazon', 'Places and shopping'],
+  ebay: ['eBay', 'https://www.ebay.com/sch/i.html?_nkw=', 'ebay', 'Places and shopping'],
+};
+export const WALLS = { dusk: 'Dusk', sinai: 'Desert', night: 'Night', sea: 'Sea', forest: 'Forest', slate: 'Slate' };
+export const COLORS = ['#c2503e', '#b5651d', '#8a7a1f', '#3f7d4e', '#1f7a80', '#2f6db3', '#5a57b8', '#8e4a94', '#4b5563'];
+const APPS = { todo: 'To-do', notes: 'Notes' };
+
+export const uid = () => crypto.randomUUID();
+const link = (name, url) => ({ id: uid(), type: 'link', name, url, icon: null, color: null, text: null });
+
+// Fonts that ship with Windows or macOS, so nothing is downloaded.
+export const FONTS = {
+  modern: ['Modern', '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'],
+  condensed: ['Condensed', 'Bahnschrift, "DIN Alternate", "Arial Narrow", sans-serif'],
+  classic: ['Classic', 'Georgia, "Times New Roman", serif'],
+  bookish: ['Bookish', 'Cambria, "Palatino Linotype", Palatino, serif'],
+  friendly: ['Friendly', '"Trebuchet MS", Verdana, sans-serif'],
+  mono: ['Digital', 'Consolas, "Cascadia Mono", Menlo, monospace'],
+  bold: ['Poster', 'Impact, "Arial Black", sans-serif'],
+  script: ['Handwritten', '"Segoe Script", "Ink Free", "Bradley Hand", cursive'],
+};
+export const DATES = {
+  long: ['Sunday 27 December', { weekday: 'long', day: 'numeric', month: 'long' }],
+  full: ['Sunday 27 December 2026', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }],
+  short: ['Sun 27 Dec', { weekday: 'short', day: 'numeric', month: 'short' }],
+  numbers: ['27/12/2026', { day: '2-digit', month: '2-digit', year: 'numeric' }],
+};
+export const ANIMATIONS = { slide: 'Slide', fade: 'Fade', zoom: 'Zoom', flip: 'Flip', rise: 'Rise', none: 'None' };
+
+export const DEFAULT_SETTINGS = {
+  engine: 'default', newTab: false, clock24: false, showClock: true, showDate: true, showSearch: true,
+  showLabels: true, cols: 8, rows: 3, icon: 72, round: 25, wall: 'dusk', dim: 10, blur: 0,
+  labelColor: '#ffffff', labelSize: 13, pageAnim: 'slide', animSpeed: 320,
+  clockColor: '#ffffff', clockSize: 96, clockFont: 'modern', clockWeight: 300, seconds: false,
+  dateColor: '#ffffff', dateSize: 17, dateFont: 'modern', dateStyle: 'long',
+  sidebar: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', celebrate: true,
+};
+export const SIDES = { left: 'Left side', right: 'Right side', off: 'Hidden' };
+const RANGES = { cols: [3, 12], rows: [1, 8], icon: [48, 104], round: [0, 50], dim: [0, 70], blur: [0, 40],
+  labelSize: [10, 22], animSpeed: [120, 1200], clockSize: [32, 220], clockWeight: [200, 800], dateSize: [11, 48] };
+const CHOICES = { engine: ENGINES, pageAnim: ANIMATIONS, clockFont: FONTS, dateFont: FONTS, dateStyle: DATES, todoSide: SIDES, notesSide: SIDES, sidebarTop: { todo: 'Tasks', notes: 'Notes' } };
+const HEX = /^#[0-9a-f]{6}$/;
+
+export function defaults() {
+  return {
+    v: 1, settings: { ...DEFAULT_SETTINGS, engines: ['default'] }, notes: '', todo: [], todoTitle: 'To-do', notesTitle: 'Notes',
+    pages: [[
+      link('Google', 'https://www.google.com/'), link('YouTube', 'https://www.youtube.com/'),
+      link('Gmail', 'https://mail.google.com/'), link('WhatsApp', 'https://web.whatsapp.com/'),
+      link('Facebook', 'https://www.facebook.com/'), link('Instagram', 'https://www.instagram.com/'),
+      link('ChatGPT', 'https://chatgpt.com/'), link('Maps', 'https://maps.google.com/'),
+      { id: uid(), type: 'folder', name: 'Google tools', items: [
+        link('Drive', 'https://drive.google.com/'), link('Calendar', 'https://calendar.google.com/'),
+        link('Photos', 'https://photos.google.com/'), link('Translate', 'https://translate.google.com/')] },
+      { id: uid(), type: 'app', app: 'todo', name: 'To-do' },
+      { id: uid(), type: 'app', app: 'notes', name: 'Notes' },
+    ]],
+  };
+}
+
+const HOSTISH = /^(localhost|\d{1,3}(\.\d{1,3}){3}|([\p{L}\p{N}_-]+\.)+\p{L}[\p{L}\p{N}-]+)(:\d+)?([/?#]|$)/u;
+/** Turns typed text into a safe address, or null. Script and data addresses are refused. */
+export function cleanUrl(text) {
+  let t = String(text ?? '').trim();
+  if (!t || /\s/.test(t)) return null;
+  if (HOSTISH.test(t)) t = (/^(localhost|\d+\.)/.test(t) ? 'http://' : 'https://') + t;
+  try {
+    const u = new URL(t);
+    if (['http:', 'https:'].includes(u.protocol) && u.hostname) return u.href;
+    if (['edge:', 'chrome:'].includes(u.protocol)) return u.href;
+  } catch { /* not an address */ }
+  return null;
+}
+export const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+const isPicture = (v) => typeof v === 'string' && v.length < 600000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+
+/** Rebuilds state from anything (storage or a backup file), keeping only known, valid fields. */
+export function sanitize(raw) {
+  const s = { v: 1, settings: { ...DEFAULT_SETTINGS }, notes: str(raw?.notes, 200000), todo: [], todoTitle: str(raw?.todoTitle, 60).trim() || 'To-do', notesTitle: str(raw?.notesTitle, 60).trim() || 'Notes', pages: [] };
+  const rs = raw?.settings ?? {};
+  for (const [k, d] of Object.entries(DEFAULT_SETTINGS)) {
+    const v = rs[k];
+    if (typeof d === 'boolean') { if (typeof v === 'boolean') s.settings[k] = v; }
+    else if (RANGES[k]) { if (Number.isFinite(v)) s.settings[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], Math.round(v))); }
+    else if (CHOICES[k]) { if (typeof v === 'string' && Object.hasOwn(CHOICES[k], v)) s.settings[k] = v; }
+    else if (k.endsWith('Color') && HEX.test(v)) s.settings[k] = v;
+  }
+  // Version 2.1 and earlier kept both on one side.
+  if (['left', 'right'].includes(rs.sidebarSide) && !rs.todoSide) { s.settings.todoSide = rs.sidebarSide; s.settings.notesSide = rs.sidebarSide === 'left' ? 'right' : 'left'; }
+  // engine is the main one; engines is every one a search is sent to, main one first.
+  const many = Array.isArray(rs.engines) ? rs.engines.filter((e) => typeof e === 'string' && Object.hasOwn(ENGINES, e) && e !== s.settings.engine) : [];
+  s.settings.engines = [s.settings.engine, ...new Set(many)];
+  if (rs.wall === 'custom' || Object.hasOwn(WALLS, rs.wall)) s.settings.wall = rs.wall;
+  if (Array.isArray(raw?.todo)) s.todo = raw.todo.slice(0, 1000).filter((t) => t && typeof t.text === 'string').map((t) => ({ id: uid(), text: str(t.text, 500), done: !!t.done }));
+  const seen = new Set();
+  const item = (i, inFolder) => {
+    if (!i || typeof i !== 'object') return null;
+    let id = str(i.id, 64);
+    if (!id || seen.has(id)) id = uid();
+    seen.add(id);
+    if (i.type === 'link') {
+      const url = cleanUrl(i.url);
+      if (!url) return null;
+      const icon = i.icon === 'letter' || isPicture(i.icon) ? i.icon : null;
+      return { id, type: 'link', name: str(i.name, 80) || hostOf(url), url, icon, color: HEX.test(i.color) ? i.color : null, text: str(i.text, 24).trim() || null };
+    }
+    if (i.type === 'app' && Object.hasOwn(APPS, i.app)) return { id, type: 'app', app: i.app, name: str(i.name, 80) || APPS[i.app] };
+    if (i.type === 'folder' && !inFolder && Array.isArray(i.items)) {
+      const items = i.items.map((x) => item(x, true)).filter(Boolean);
+      return items.length ? { id, type: 'folder', name: str(i.name, 80) || 'Folder', items } : null;
+    }
+    return null;
+  };
+  if (Array.isArray(raw?.pages)) s.pages = raw.pages.filter(Array.isArray).map((p) => p.map((i) => item(i, false)).filter(Boolean));
+  return tidy(s);
+}
+
+/** Drops empty folders and pages, and flows icons that don't fit onto the next page. */
+export function tidy(s) {
+  const cap = s.settings.cols * s.settings.rows;
+  s.pages = s.pages.map((p) => p.filter((i) => i.type !== 'folder' || i.items.length));
+  for (let n = 0; n < s.pages.length; n++) {
+    if (s.pages[n].length > cap) {
+      const extra = s.pages[n].splice(cap);
+      if (s.pages[n + 1]) s.pages[n + 1].unshift(...extra); else s.pages.push(extra);
+    }
+  }
+  s.pages = s.pages.filter((p) => p.length);
+  if (!s.pages.length) s.pages.push([]);
+  return s;
+}
+
+export function locate(s, id) {
+  for (let page = 0; page < s.pages.length; page++) {
+    const list = s.pages[page];
+    for (let index = 0; index < list.length; index++) {
+      if (list[index].id === id) return { list, index, page, item: list[index], folder: null };
+      if (list[index].type === 'folder') {
+        const j = list[index].items.findIndex((i) => i.id === id);
+        if (j >= 0) return { list: list[index].items, index: j, page, item: list[index].items[j], folder: list[index] };
+      }
+    }
+  }
+  return null;
+}
+
+/** Applies a drop. Target: {kind:'merge'|'insert', id, after} or {kind:'end', page}. */
+export function move(s, id, target) {
+  const from = locate(s, id);
+  if (!from || !target || target.id === id) return false;
+  const { item } = from;
+  if (target.kind !== 'end') {
+    const t = locate(s, target.id);
+    if (!t || (item.type === 'folder' && (target.kind === 'merge' || t.folder)) || (target.kind === 'merge' && t.folder)) return false;
+  }
+  from.list.splice(from.index, 1);
+  if (target.kind === 'end') { while (s.pages.length <= target.page) s.pages.push([]); s.pages[target.page].push(item); }
+  else {
+    const t = locate(s, target.id);
+    if (target.kind === 'insert') t.list.splice(t.index + (target.after ? 1 : 0), 0, item);
+    else if (t.item.type === 'folder') t.item.items.push(item);
+    else t.list[t.index] = { id: uid(), type: 'folder', name: 'Folder', items: [t.item, item] };
+  }
+  tidy(s);
+  return true;
+}

@@ -1,0 +1,44 @@
+# Marsa New Tab
+
+A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, folders, a to-do list and notes. No server, no ads, no tracking.
+
+![The new tab page](store/images/1-home.png)
+
+## Install from this folder
+
+1. Download the repository and keep the `extension` folder somewhere permanent.
+2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
+3. Drag the `extension` folder onto the page, or click **Load unpacked** and choose it.
+
+## What it does
+
+- Shortcuts with bundled logos, letters, emoji, your own picture or a picture link
+- Folders by dropping one icon on another, and pages with six animations
+- Search with the browser's own engine or 29 others, or several at once with Ctrl+click
+- Adjustable clock, date, icon names, wallpaper, darkness and blur
+- To-do list and notes beside the page: together, on separate sides, or just one of them
+- Backup to a file, to a folder on the computer, or to your own Google Drive
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `storage` | Saves your setup in the browser |
+| `search` | Searches with the engine the browser is set to |
+| `identity` | Opens Google sign-in, only if you choose it |
+| All websites (optional) | Asked for only if you use icon detection or a picture link |
+
+See [PRIVACY.md](PRIVACY.md).
+
+## Develop
+
+```sh
+npm install
+npm run build     # regenerate icons, wallpapers and the manifest
+npm test          # needs Chromium; set CH to its path
+npm run package   # makes dist/store.zip and dist/developer.zip
+```
+
+Google sign-in needs a client ID: [docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md). Store listing: [store/LISTING.md](store/LISTING.md).
+
+Site icons come from [Simple Icons](https://simpleicons.org) (CC0). Logos belong to their owners. This project is independent and not connected to Infinity New Tab.
