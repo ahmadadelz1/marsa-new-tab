@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.11.0', items: [['A smoother start', 'The clock, search bar and icons glide in when you open a new tab. Pick a style or turn it off in Settings, under Icons and pages.']] },
   { version: '2.10.0', items: [
     ['Drag tasks and notes', 'Drag either one by its title to the left or right side, or above or below the other.'],
     ['Sidebar buttons moved', 'Each side now has its own button in the top corner, on the side where your tasks or notes are.'],

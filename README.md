@@ -13,7 +13,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 ## What it does
 
 - Shortcuts with bundled logos, letters, emoji, your own picture or a picture link
-- Folders by dropping one icon on another, and pages with six animations
+- Folders by dropping one icon on another, and pages with six animations, plus five ways for the page to appear
 - Search with the browser's own engine or 29 others, or several at once with Ctrl+click
 - Adjustable clock, date, icon names, wallpaper, darkness and blur
 - Current weather beside the clock, by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), off until you choose a city

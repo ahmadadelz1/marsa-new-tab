@@ -15,7 +15,7 @@ const launch=async(e,init)=>{const ext=path.resolve(e);const c=await chromium.la
   if(/upload/.test(u.pathname)){const parts=body.split(/\r\n--b[^\r\n]*/);const meta=JSON.parse(parts[0].split('\r\n\r\n')[1]);drive.files.push({id:'f'+ ++drive.n,name:meta.name,modifiedTime:now,body:parts[1].split('\r\n\r\n').slice(1).join('\r\n\r\n')});return J({id:'f'+drive.n})}
   if(m==='POST'){drive.files.push({id:'d'+ ++drive.n,folder:true,name:JSON.parse(body).name,modifiedTime:now});return J({id:'d'+drive.n})}
   return J({})});return c};
-const open=async c=>{const p=await c.newPage();p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>m.type()==='error'&&!/ERR_|404/.test(m.text())&&errs.push(m.text()));await p.goto('chrome://newtab');await p.waitForSelector('.tile');await p.waitForTimeout(60);if(await p.locator('dialog.tour').count()){await p.keyboard.press('Escape');await p.waitForSelector('dialog.tour',{state:'detached'})}return p};
+const open=async c=>{const p=await c.newPage();p.on('pageerror',e=>errs.push(String(e)));p.on('console',m=>m.type()==='error'&&!/ERR_|404/.test(m.text())&&errs.push(m.text()));await p.goto('chrome://newtab');await p.waitForSelector('.tile');await p.waitForTimeout(60);if(await p.locator('dialog.tour').count()){await p.keyboard.press('Escape');await p.waitForSelector('dialog.tour',{state:'detached'})}await p.evaluate(()=>document.getAnimations().forEach(a=>a.finish()));return p};
 const S=p=>p.evaluate(()=>chrome.storage.local.get('state').then(r=>r.state));
 const settings=async p=>{await p.click('#settings');await p.evaluate(()=>document.querySelectorAll('.side details').forEach(d=>d.open=true))};
 const opt=(p,t)=>p.locator('.opt',{has:p.locator(`span:text-is("${t}")`)}).locator('input,select');

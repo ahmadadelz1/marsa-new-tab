@@ -6,10 +6,11 @@ import { SUGGESTIONS } from './suggestions.js';
 import { celebrate } from './confetti.js';
 import { restartIfNewer, justUpdated, newer } from './update.js';
 import { NEWS } from './news.js';
+import { playIntro } from './intro.js';
 import { startTour } from './tour.js';
 import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
-import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
@@ -780,7 +781,7 @@ function openSettings() {
   const color = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'color', value: s()[key], oninput: (e) => { s()[key] = e.target.value; render(); }, onchange: () => commit() }));
   const place = (key, label) => { const row = pick(key, label, SIDES); row.querySelector('select').addEventListener('change', (e) => { if (e.target.value !== 'off') { setOpen([key.replace('Side', '')], true); d.querySelectorAll('.opt').forEach((o) => { if (o.textContent === 'Show beside the page') o.querySelector('input').checked = true; }); } }); return row; };
   const group = (title, open, ...kids) => h('details', { open }, h('summary', {}, title), ...kids);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches && h('p', { class: 'note' }, 'Windows has animation effects turned off, so page animations and confetti are skipped. Turn them on under Settings > Accessibility > Visual effects.');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches && h('p', { class: 'note' }, 'Windows has animation effects turned off, so animations and confetti are skipped. Turn them on under Settings > Accessibility > Visual effects.');
   const walls = h('div', { class: 'walls' });
   const drawWalls = () => walls.replaceChildren(...Object.entries(WALLS).map(([k, n]) => {
     const b = h('button', { type: 'button', class: 'wallbtn', 'aria-label': n, title: n, 'aria-pressed': String(s().wall === k), onclick: () => { s().wall = k; commit(); drawWalls(); } });
@@ -825,6 +826,7 @@ function openSettings() {
       range('dim', 'Darken', 0, 70), range('blur', 'Blur', 0, 40)),
     group('Icons and pages', false, count('cols', 'Columns', 3, 12), count('rows', 'Rows on each page', 1, 8), range('icon', 'Icon size', 48, 104, 4), range('round', 'Roundness', 0, 50),
       toggle('showLabels', 'Show names'), color('labelColor', 'Name color'), range('labelSize', 'Name size', 10, 22),
+      (() => { const row = pick('openAnim', 'Opening animation', OPENINGS); row.querySelector('select').addEventListener('change', (e) => playIntro(e.target.value)); return row; })(),
       pick('pageAnim', 'Page animation', ANIMATIONS), range('animSpeed', 'Animation length', 120, 1200, 20), still, toggle('newTab', 'Open sites in a new tab')),
     group('Clock', false, toggle('showClock', 'Show clock'), toggle('clock24', '24-hour clock'), toggle('seconds', 'Show seconds'), pick('clockFont', 'Font', FONTS, true), range('clockWeight', 'Thickness', 200, 800, 100), range('clockSize', 'Size', 32, 220, 2), color('clockColor', 'Color')),
     group('Weather', false, toggle('showWeather', 'Show weather beside the clock'),
@@ -1064,6 +1066,7 @@ state = stored.state ? sanitize(stored.state) : defaults();
 if (!stored.state) save();
 render();
 $('home').hidden = false;
+playIntro(state.settings.openAnim);
 setInterval(tick, 1000);
 if (!stored.state) startTour(h);
 justUpdated().then((from) => {
