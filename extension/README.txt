@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.5.0
+MARSA NEW TAB 2.6.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,
@@ -28,7 +28,7 @@ Paste an address in "Add a shortcut" and press "Detect name and icon". The brows
 asks for permission once. After that it happens by itself. Turn it off in Settings.
 
 BACKUP
-Settings > Backup has three ways: sign in with Google (once it is set up), a folder on
+Settings > Backup has three ways: sign in with Google, a folder on
 this computer such as one Google Drive for desktop syncs, or a file you save yourself.
 Automatic backups run after every change and keep the newest 30 days.
 
