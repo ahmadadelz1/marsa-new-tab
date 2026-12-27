@@ -21,6 +21,11 @@ There is no server, no account to create, no ads and no tracking. Your setup sta
 ## Single purpose
 Replaces the new tab page with a customizable start page showing the user's shortcuts, search, clock, tasks and notes.
 
+## Links
+- **Homepage:** https://ahmadadelz1.github.io/marsa-new-tab/
+- **Privacy policy:** https://ahmadadelz1.github.io/marsa-new-tab/privacy.html
+- **Support:** https://github.com/ahmadadelz1/marsa-new-tab/issues
+
 ## Permission reasons
 - **storage:** saves the user's shortcuts, settings, tasks and notes in the browser.
 - **search:** sends searches to the user's default search engine through the Chrome Search API.
