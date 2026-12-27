@@ -17,7 +17,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 - Search with the browser's own engine or 29 others, or several at once with Ctrl+click
 - Adjustable clock, date, icon names, wallpaper, darkness and blur
 - Current weather beside the clock, by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), off until you choose a city
-- To-do list and notes beside the page: together, on separate sides, or just one of them, at the width you drag them to. Tasks can be edited and rearranged, with confetti and sound when they are done
+- To-do list and notes beside the page: together, on separate sides, or just one of them, at the width you drag them to. Drag either by its title to change sides. Tasks can be edited and rearranged, with confetti and sound when they are done
 - Shortcuts and folders from an Infinity New Tab backup file
 - Backup to a file, to a folder on the computer, or to your own Google Drive
 - A short tour for new users, and a list of what's new after each update

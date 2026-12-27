@@ -605,29 +605,87 @@ function openTodo() { const p = todoPanel(), d = dialog('todobox', titleInput('t
 function openNotes() { const p = notesPanel(), d = dialog('notesbox', titleInput('notesTitle', 'Notes'), p); d.setAttribute('aria-label', 'Notes'); d.addEventListener('close', p.flush); p.focusInput(); }
 
 const docked = {}; // the two sidebar panels, kept so that moving one never loses what is being typed
-const dockSides = () => {
-  const { sidebar, todoClosed, notesClosed } = state.settings;
-  if (!sidebar) return { todo: 'off', notes: 'off' };
-  const todoSide = todoClosed ? 'off' : state.settings.todoSide, notesSide = notesClosed ? 'off' : state.settings.notesSide;
+const DOCKED = { todo: 'tasks', notes: 'notes' };
+/** The side each one belongs on, open or not. */
+const homeSides = () => {
+  const { todoSide, notesSide } = state.settings;
   const narrow = innerWidth <= 900 && todoSide !== 'off' && notesSide !== 'off'; // no room for two sidebars
   return { todo: todoSide, notes: narrow ? todoSide : notesSide };
 };
-const anyDocked = () => Object.values(dockSides()).some((side) => side !== 'off');
-/** Closes only tasks or only notes. Where each one belongs is remembered for the next time. */
-function closeDocked(key, name) {
-  const s = state.settings, before = { sidebar: s.sidebar, todoClosed: s.todoClosed, notesClosed: s.notesClosed };
-  s[key + 'Closed'] = true;
-  if (!anyDocked()) Object.assign(s, { sidebar: false, todoClosed: false, notesClosed: false });
-  commit(); $('panelbtn').focus({ focusVisible: false });
-  toast(`${name} closed.`, 'Undo', () => { Object.assign(state.settings, before); commit(); });
+const isOpen = (key) => state.settings.sidebar && !state.settings[key + 'Closed'] && state.settings[key + 'Side'] !== 'off';
+const dockSides = () => { const at = homeSides(); return { todo: isOpen('todo') ? at.todo : 'off', notes: isOpen('notes') ? at.notes : 'off' }; };
+/** Opens or closes the given panels and leaves the other as it is. */
+function setOpen(keys, open) {
+  const now = Object.fromEntries(Object.keys(DOCKED).map((k) => [k, keys.includes(k) ? open : isOpen(k)])), any = now.todo || now.notes;
+  Object.assign(state.settings, { sidebar: any, todoClosed: any && !now.todo, notesClosed: any && !now.notes });
+  commit();
 }
-/** The title of a sidebar panel, with its close button. */
-const dockHead = (key, name, title) => h('div', { class: 'dockhead' }, title,
-  h('button', { type: 'button', class: 'x', 'aria-label': `Close ${name.toLowerCase()}`, title: `Close ${name.toLowerCase()}`, onclick: () => closeDocked(key, name) }, svg(UI.close)));
+/** Closes only tasks or only notes. Where each one belongs is remembered for the next time. */
+function closeDocked(key) {
+  const { sidebar, todoClosed, notesClosed } = state.settings, side = homeSides()[key];
+  setOpen([key], false); $('side-' + side).focus({ focusVisible: false });
+  toast(`${key === 'todo' ? 'Tasks' : 'Notes'} closed.`, 'Undo', () => { Object.assign(state.settings, { sidebar, todoClosed, notesClosed }); commit(); });
+}
+const onSide = (side) => { const at = homeSides(); return Object.keys(DOCKED).filter((k) => at[k] === side); };
+function toggleSide(side) { const keys = onSide(side); setOpen(keys, !keys.every(isOpen)); }
+
+/** Moves tasks or notes to a side, and above or below the other one when both are there. */
+function moveDocked(key, side, top) {
+  const s = state.settings, other = key === 'todo' ? 'notes' : 'todo';
+  s[key + 'Side'] = side;
+  if (innerWidth <= 900 && s[other + 'Side'] !== 'off') s[other + 'Side'] = side; // a small window keeps them together
+  if (top !== null && s[other + 'Side'] === side) s.sidebarTop = top ? key : other;
+  commit();
+}
+/** Drags a panel by its title bar to the other side, or above or below the other panel. */
+function dragDocked(key, head, e) {
+  const title = head.querySelector('input');
+  if (e.button || e.target.closest('.x') || document.activeElement === title) return;
+  const x0 = e.clientX, y0 = e.clientY, stop = new AbortController(), on = { signal: stop.signal }, other = docked[key === 'todo' ? 'notes' : 'todo'];
+  let zone = null, chip, goal;
+  const aim = (x, y) => {
+    const side = x < innerWidth / 2 ? 'left' : 'right', shared = $('dock-' + side).contains(other);
+    const width = shared || $('dock-' + side).contains(head) ? $('dock-' + side).offsetWidth : Math.min(state.settings[side + 'Width'], innerWidth / 2);
+    const top = shared ? y < innerHeight / 2 : null;
+    goal = { side, top };
+    Object.assign(zone.style, { width: width + 'px', left: side === 'left' ? 0 : innerWidth - width + 'px', top: top === false ? '50%' : 0, height: shared ? '50%' : '100%' });
+    chip.style.transform = `translate(${x + 12}px, ${y + 12}px)`;
+  };
+  const end = (keep) => {
+    stop.abort();
+    if (!zone) return;
+    zone.remove(); chip.remove(); head.parentElement.classList.remove('lifted'); document.body.classList.remove('sorting');
+    if (keep) moveDocked(key, goal.side, goal.top);
+  };
+  addEventListener('pointermove', (m) => {
+    if (!zone) {
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) < 8) return;
+      title.blur(); getSelection().removeAllRanges();
+      zone = h('div', { class: 'dropzone', 'aria-hidden': 'true' }); chip = h('div', { class: 'dragchip', dir: 'auto' }, title.value);
+      head.parentElement.classList.add('lifted'); document.body.classList.add('sorting'); document.body.append(zone, chip);
+    }
+    m.preventDefault(); aim(m.clientX, m.clientY);
+  }, on);
+  addEventListener('pointerup', () => end(true), on);
+  addEventListener('pointercancel', () => end(false), on); addEventListener('blur', () => end(false), on);
+  addEventListener('keydown', (k) => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); end(false); } }, { ...on, capture: true });
+}
+/** The title bar of a sidebar panel: a handle, the title and a close button. */
+function dockHead(key, title) {
+  const name = DOCKED[key];
+  const nudge = (e) => {
+    const move = { ArrowLeft: ['left', null], ArrowRight: ['right', null], ArrowUp: [homeSides()[key], true], ArrowDown: [homeSides()[key], false] }[e.key]; if (!move) return;
+    e.preventDefault(); e.stopPropagation(); moveDocked(key, ...move); e.target.focus();
+  };
+  const head = h('div', { class: 'dockhead', onpointerdown: (e) => dragDocked(key, head, e) },
+    h('button', { type: 'button', class: 'grab', title: 'Drag to the other side, or use the arrow keys', 'aria-label': `Move ${name}`, onkeydown: nudge }, svg(UI.grip)), title,
+    h('button', { type: 'button', class: 'x', 'aria-label': `Close ${name}`, title: `Close ${name}`, onclick: () => closeDocked(key) }, svg(UI.close)));
+  return head;
+}
 /** Places tasks and notes in the left and right sidebars. Returns the width left for the page. */
 function drawSidebar() {
   const at = dockSides(), order = state.settings.sidebarTop === 'notes' ? ['notes', 'todo'] : ['todo', 'notes'];
-  docked.todo ??= todoPanel(dockHead('todo', 'Tasks', titleInput('todoTitle', 'To-do'))); docked.notes ??= notesPanel(dockHead('notes', 'Notes', titleInput('notesTitle', 'Notes')));
+  docked.todo ??= todoPanel(dockHead('todo', titleInput('todoTitle', 'To-do'))); docked.notes ??= notesPanel(dockHead('notes', titleInput('notesTitle', 'Notes')));
   const used = ['left', 'right'].filter((side) => at.todo === side || at.notes === side);
   const beside = innerWidth > 900; // on a small window the sidebar covers the page instead
   const chosen = used.reduce((sum, side) => sum + state.settings[side + 'Width'], 0);
@@ -644,9 +702,12 @@ function drawSidebar() {
     grip.setAttribute('aria-valuenow', width); grip.setAttribute('aria-valuemin', RANGES[side + 'Width'][0]); grip.setAttribute('aria-valuemax', RANGES[side + 'Width'][1]);
     root.style.setProperty('--dock-' + side, width + 'px'); root.style.setProperty('--' + side, push + 'px');
   }
-  const shown = used.length > 0, button = $('panelbtn');
-  button.setAttribute('aria-pressed', String(shown)); button.title = shown ? 'Hide tasks and notes' : 'Show tasks and notes';
-  button.setAttribute('aria-label', button.title);
+  // Each side that holds something has a button in its top corner, just past the sidebar while it is open.
+  for (const side of ['left', 'right']) {
+    const button = $('side-' + side), keys = onSide(side), shown = used.includes(side), label = (keys.length && keys.every(isOpen) ? 'Hide ' : 'Show ') + keys.map((k) => DOCKED[k]).join(' and ');
+    button.hidden = !keys.length; button.title = label; button.setAttribute('aria-label', label); button.setAttribute('aria-pressed', String(shown));
+    button.style[side] = Math.min(shown ? $('dock-' + side).offsetWidth + 14 : 18, innerWidth - 60) + 'px';
+  }
   return innerWidth - taken;
 }
 /** Lets the inner edge of a sidebar be dragged, or moved with the arrow keys. */
@@ -670,12 +731,6 @@ function resizable(side) {
     const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key]; if (!step) return;
     e.preventDefault(); e.stopPropagation(); set(state.settings[key] + sign * step); commit();
   });
-}
-function toggleSidebar() {
-  const s = state.settings, shown = anyDocked();
-  Object.assign(s, { sidebar: !shown, todoClosed: false, notesClosed: false });
-  if (!shown && s.todoSide === 'off' && s.notesSide === 'off') Object.assign(s, { todoSide: DEFAULT_SETTINGS.todoSide, notesSide: DEFAULT_SETTINGS.notesSide });
-  commit();
 }
 
 function drawWeather() {
@@ -723,7 +778,7 @@ function openSettings() {
   const pick = (key, label, options, style) => h('label', { class: 'opt' }, h('span', {}, label), h('select', { onchange: (e) => { s()[key] = e.target.value; commit(); } },
     Object.entries(options).map(([k, n]) => { const o = h('option', { value: k, selected: s()[key] === k }, Array.isArray(n) ? n[0] : n); if (style) o.style.fontFamily = n[1]; return o; })));
   const color = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'color', value: s()[key], oninput: (e) => { s()[key] = e.target.value; render(); }, onchange: () => commit() }));
-  const place = (key, label) => { const row = pick(key, label, SIDES); row.querySelector('select').addEventListener('change', (e) => { s()[key.replace('Side', 'Closed')] = false; commit(); if (e.target.value !== 'off' && !s().sidebar) { s().sidebar = true; commit(); d.querySelectorAll('.opt').forEach((o) => { if (o.textContent === 'Show beside the page') o.querySelector('input').checked = true; }); } }); return row; };
+  const place = (key, label) => { const row = pick(key, label, SIDES); row.querySelector('select').addEventListener('change', (e) => { if (e.target.value !== 'off') { setOpen([key.replace('Side', '')], true); d.querySelectorAll('.opt').forEach((o) => { if (o.textContent === 'Show beside the page') o.querySelector('input').checked = true; }); } }); return row; };
   const group = (title, open, ...kids) => h('details', { open }, h('summary', {}, title), ...kids);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches && h('p', { class: 'note' }, 'Windows has animation effects turned off, so page animations and confetti are skipped. Turn them on under Settings > Accessibility > Visual effects.');
   const walls = h('div', { class: 'walls' });
@@ -972,8 +1027,7 @@ $('engine').addEventListener('click', engineMenu);
 $('go').append(svg(UI.search)); $('add').append(svg(UI.plus)); $('settings').append(svg(UI.sliders, true));
 $('add').addEventListener('click', () => editLink());
 $('weather').addEventListener('click', () => { openSettings(); const g = [...document.querySelectorAll('dialog details')].find((x) => x.firstChild.textContent === 'Weather'); g.open = true; g.scrollIntoView({ block: 'nearest' }); g.querySelector('input[type=text]').focus(); });
-$('panelbtn').append(svg(UI.panel, true));
-$('panelbtn').addEventListener('click', toggleSidebar);
+for (const side of ['left', 'right']) { $('side-' + side).append(svg(UI.panel, true)); $('side-' + side).addEventListener('click', () => toggleSide(side)); }
 resizable('left'); resizable('right');
 $('settings').addEventListener('click', openSettings);
 $('viewport').addEventListener('contextmenu', (e) => { if (e.target.closest('.tile')) return; e.preventDefault(); menu(e.clientX, e.clientY, [['Add a shortcut', () => editLink()], ['Settings', openSettings]]); });

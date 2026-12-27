@@ -4,7 +4,7 @@ const STEPS = [
   { at: '#search', title: 'Search anywhere', text: 'Click the icon on the left to change the search engine. Hold Ctrl and click to pick several and search them all at once.' },
   { at: '.page.current .tile .face', title: 'Your shortcuts', text: 'Drag an icon to move it, or drop it on another one to make a folder. Right-click an icon to edit or remove it.' },
   { at: '#add', title: 'Add a site', text: 'Choose from popular sites or paste any address.' },
-  { at: '#panelbtn', title: 'Tasks and notes', text: 'Show or hide your to-do list and notes beside the page.' },
+  { at: '.sidebtn:not([hidden])', title: 'Tasks and notes', text: 'A button in the top corner opens your to-do list or notes on that side. Drag one by its title to move it to the other side.' },
   { at: '#settings', title: 'Make it yours', text: 'Change the wallpaper, clock, icons and weather. Turn on backup here too, so you never lose your setup.' },
 ];
 
