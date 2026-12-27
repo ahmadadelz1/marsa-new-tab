@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS = {
   labelColor: '#ffffff', labelSize: 13, pageAnim: 'slide', animSpeed: 320,
   clockColor: '#ffffff', clockSize: 96, clockFont: 'modern', clockWeight: 300, seconds: false,
   dateColor: '#ffffff', dateSize: 17, dateFont: 'modern', dateStyle: 'long',
-  sidebar: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
+  sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
 };
 export const SIDES = { left: 'Left side', right: 'Right side', off: 'Hidden' };
 export const RANGES = { cols: [3, 12], rows: [1, 8], icon: [48, 104], round: [0, 50], dim: [0, 70], blur: [0, 40],

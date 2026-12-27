@@ -81,6 +81,13 @@ const side=async()=>{const c=await launch('.granted');let p=await open(c);
   if(want==='- | notes+tasks')await p.screenshot({path:'shots/v-together.png'});if(want==='- | tasks')await p.screenshot({path:'shots/v-one.png'});}
  ok('page full width when hidden',await p.evaluate(()=>document.querySelector('#home').getBoundingClientRect().width===innerWidth));
  await p.click('#panelbtn');ok('button brings both back',await where()==='tasks | notes',await where());
+ await p.screenshot({path:'shots/v-close.png'});ok('a close button on each',await p.locator('.dockhead .x:visible').count()===2);await p.waitForTimeout(400);await p.screenshot({path:'shots/v-close.png'});
+ await p.evaluate(async()=>{const{state}=await chrome.storage.local.get('state');await chrome.storage.local.set({state:{...state,_w:'other',todoTitle:'Renamed elsewhere'}})});await p.waitForTimeout(150);{const t=await p.evaluate(()=>[document.querySelector('.dock:has(.todo) .title').value,document.activeElement.outerHTML.slice(0,90)]);ok('a title changed in another tab shows here',t[0]==='Renamed elsewhere',t.join())}
+ await p.locator('.dock:has(.todo) .title').fill('My busy day');await p.keyboard.press('Enter');await p.waitForTimeout(100);
+ await p.click('[aria-label="Close tasks"]');ok('closes only tasks',await where()==='- | notes',await where());await p.reload();await p.waitForSelector('.tile');ok('stays closed in a new tab',await where()==='- | notes',await where());
+ await p.click('[aria-label="Close notes"]');ok('closing the last one hides the sidebar',await where()==='- | -'&&(await S(p)).settings.sidebar===false);await p.click('.toast >> text=Undo');ok('undo brings it back',await where()==='- | notes',await where());
+ await p.click('#panelbtn');await p.click('#panelbtn');ok('button brings back both after closing one',await where()==='tasks | notes',await where());
+ await p.click('[aria-label="Close notes"]');await settings(p);await opt(p,'Notes').selectOption('left');await p.keyboard.press('Escape');ok('choosing a side reopens it',await where()==='tasks+notes | -',await where());await settings(p);await opt(p,'Notes').selectOption('right');await p.keyboard.press('Escape');
  await p.locator('.dock textarea').fill('typed then moved');await p.evaluate(()=>0);await p.setViewportSize({width:800,height:800});await p.waitForTimeout(500);ok('narrow window stacks them',await where()==='tasks+notes | -',await where());ok('typing survives the move',(await S(p)).notes==='typed then moved'&&await p.locator('.dock textarea').inputValue()==='typed then moved');
  await p.setViewportSize({width:1440,height:860});await p.click('#panelbtn');ok('sidebar hides',await p.locator('.dock:visible').count()===0);
  await p.reload();await p.waitForTimeout(200);

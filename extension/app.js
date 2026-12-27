@@ -513,7 +513,8 @@ function titleInput(key, fallback) {
     onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     onchange: (e) => { state[key] = e.target.value.trim() || fallback; e.target.value = state[key]; save(); syncPanels(); } });
 }
-function todoPanel(title) {
+function todoPanel(head) {
+  const title = head?.querySelector('input');
   const list = h('ul', { class: 'todo' }), foot = h('div', { class: 'todofoot' });
   const input = h('input', { type: 'text', dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task' });
   const change = () => { save(); el.redraw(); syncPanels(el); };
@@ -578,7 +579,7 @@ function todoPanel(title) {
     addEventListener('pointercancel', () => drop(false), on); addEventListener('blur', () => drop(false), on);
     frame = requestAnimationFrame(place);
   };
-  const el = h('section', { class: 'panel' }, title, h('form', { onsubmit: (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
+  const el = h('section', { class: 'panel' }, head, h('form', { onsubmit: (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
   el.redraw = () => {
     if (title && document.activeElement !== title) title.value = state.todoTitle;
     if (!busy) list.replaceChildren(...state.todo.map(row));
@@ -589,11 +590,12 @@ function todoPanel(title) {
   panels.add(el); el.redraw(); el.focusInput = () => input.focus();
   return el;
 }
-function notesPanel(title) {
+function notesPanel(head) {
+  const title = head?.querySelector('input');
   let timer;
   const flush = () => { if (!timer) return; clearTimeout(timer); timer = null; if (state.notes !== area.value) { state.notes = area.value; save(); syncPanels(el); } };
   const area = h('textarea', { class: 'notes', dir: 'auto', maxlength: 200000, value: state.notes, 'aria-label': 'Notes', placeholder: 'Write anything. It saves as you type.', oninput: () => { clearTimeout(timer); timer = setTimeout(flush, 300); }, onblur: () => flush() });
-  const el = h('section', { class: 'panel grow' }, title, area);
+  const el = h('section', { class: 'panel grow' }, head, area);
   el.redraw = () => { if (title && document.activeElement !== title) title.value = state.notesTitle; if (!timer && (document.activeElement !== area || !document.hasFocus())) area.value = state.notes; };
   addEventListener('pagehide', () => { if (timer) flush(); });
   panels.add(el); el.flush = flush; el.focusInput = () => area.focus();
@@ -604,15 +606,28 @@ function openNotes() { const p = notesPanel(), d = dialog('notesbox', titleInput
 
 const docked = {}; // the two sidebar panels, kept so that moving one never loses what is being typed
 const dockSides = () => {
-  const { sidebar, todoSide, notesSide } = state.settings;
+  const { sidebar, todoClosed, notesClosed } = state.settings;
   if (!sidebar) return { todo: 'off', notes: 'off' };
+  const todoSide = todoClosed ? 'off' : state.settings.todoSide, notesSide = notesClosed ? 'off' : state.settings.notesSide;
   const narrow = innerWidth <= 900 && todoSide !== 'off' && notesSide !== 'off'; // no room for two sidebars
   return { todo: todoSide, notes: narrow ? todoSide : notesSide };
 };
+const anyDocked = () => Object.values(dockSides()).some((side) => side !== 'off');
+/** Closes only tasks or only notes. Where each one belongs is remembered for the next time. */
+function closeDocked(key, name) {
+  const s = state.settings, before = { sidebar: s.sidebar, todoClosed: s.todoClosed, notesClosed: s.notesClosed };
+  s[key + 'Closed'] = true;
+  if (!anyDocked()) Object.assign(s, { sidebar: false, todoClosed: false, notesClosed: false });
+  commit(); $('panelbtn').focus({ focusVisible: false });
+  toast(`${name} closed.`, 'Undo', () => { Object.assign(state.settings, before); commit(); });
+}
+/** The title of a sidebar panel, with its close button. */
+const dockHead = (key, name, title) => h('div', { class: 'dockhead' }, title,
+  h('button', { type: 'button', class: 'x', 'aria-label': `Close ${name.toLowerCase()}`, title: `Close ${name.toLowerCase()}`, onclick: () => closeDocked(key, name) }, svg(UI.close)));
 /** Places tasks and notes in the left and right sidebars. Returns the width left for the page. */
 function drawSidebar() {
   const at = dockSides(), order = state.settings.sidebarTop === 'notes' ? ['notes', 'todo'] : ['todo', 'notes'];
-  docked.todo ??= todoPanel(titleInput('todoTitle', 'To-do')); docked.notes ??= notesPanel(titleInput('notesTitle', 'Notes'));
+  docked.todo ??= todoPanel(dockHead('todo', 'Tasks', titleInput('todoTitle', 'To-do'))); docked.notes ??= notesPanel(dockHead('notes', 'Notes', titleInput('notesTitle', 'Notes')));
   const used = ['left', 'right'].filter((side) => at.todo === side || at.notes === side);
   const beside = innerWidth > 900; // on a small window the sidebar covers the page instead
   const chosen = used.reduce((sum, side) => sum + state.settings[side + 'Width'], 0);
@@ -657,8 +672,8 @@ function resizable(side) {
   });
 }
 function toggleSidebar() {
-  const s = state.settings, shown = s.sidebar && (s.todoSide !== 'off' || s.notesSide !== 'off');
-  s.sidebar = !shown;
+  const s = state.settings, shown = anyDocked();
+  Object.assign(s, { sidebar: !shown, todoClosed: false, notesClosed: false });
   if (!shown && s.todoSide === 'off' && s.notesSide === 'off') Object.assign(s, { todoSide: DEFAULT_SETTINGS.todoSide, notesSide: DEFAULT_SETTINGS.notesSide });
   commit();
 }
@@ -708,7 +723,7 @@ function openSettings() {
   const pick = (key, label, options, style) => h('label', { class: 'opt' }, h('span', {}, label), h('select', { onchange: (e) => { s()[key] = e.target.value; commit(); } },
     Object.entries(options).map(([k, n]) => { const o = h('option', { value: k, selected: s()[key] === k }, Array.isArray(n) ? n[0] : n); if (style) o.style.fontFamily = n[1]; return o; })));
   const color = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'color', value: s()[key], oninput: (e) => { s()[key] = e.target.value; render(); }, onchange: () => commit() }));
-  const place = (key, label) => { const row = pick(key, label, SIDES); row.querySelector('select').addEventListener('change', (e) => { if (e.target.value !== 'off' && !s().sidebar) { s().sidebar = true; commit(); d.querySelectorAll('.opt').forEach((o) => { if (o.textContent === 'Show beside the page') o.querySelector('input').checked = true; }); } }); return row; };
+  const place = (key, label) => { const row = pick(key, label, SIDES); row.querySelector('select').addEventListener('change', (e) => { s()[key.replace('Side', 'Closed')] = false; commit(); if (e.target.value !== 'off' && !s().sidebar) { s().sidebar = true; commit(); d.querySelectorAll('.opt').forEach((o) => { if (o.textContent === 'Show beside the page') o.querySelector('input').checked = true; }); } }); return row; };
   const group = (title, open, ...kids) => h('details', { open }, h('summary', {}, title), ...kids);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches && h('p', { class: 'note' }, 'Windows has animation effects turned off, so page animations and confetti are skipped. Turn them on under Settings > Accessibility > Visual effects.');
   const walls = h('div', { class: 'walls' });
@@ -762,7 +777,7 @@ function openSettings() {
       h('p', { class: 'note' }, 'Current temperature in Celsius, updated every 30 minutes. Your city goes to ', h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noreferrer' }, 'Open-Meteo'), ', which provides the weather data. Nothing is sent while this is off.')),
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
     group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
-    group('Tasks and notes', false, toggle('sidebar', 'Show beside the page'), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
+    group('Tasks and notes', false, (() => { const row = toggle('sidebar', 'Show beside the page'); row.querySelector('input').addEventListener('change', () => { Object.assign(s(), { todoClosed: false, notesClosed: false }); commit(); }); return row; })(), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
       h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
       (() => { const row = range('volume', 'Sound volume', 0, 100, 5); row.querySelector('input').addEventListener('change', () => playSound(false, s().volume)); return row; })()),
     group('Site names and icons', false, sites),

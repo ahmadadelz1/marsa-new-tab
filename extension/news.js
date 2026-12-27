@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.9.0', items: [['Close tasks or notes', 'Each sidebar has its own close button. The sidebar button at the bottom right brings them back.']] },
   { version: '2.8.0', items: [['Bring your icons from Infinity', 'Open Settings, then Backup, and choose a backup file from Infinity New Tab to add its shortcuts and folders.']] },
   { version: '2.7.0', items: [
     ['Folders open smoothly', 'A folder now grows out of its icon and shrinks back when you close it.'],

@@ -177,13 +177,13 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .grip:hover::after, .grip:focus-visible::after, .grip.on::after { background: var(--accent); } .grip:focus-visible { outline: none; }
 #grip-left { left: calc(var(--dock-left, 300px) - 6px); } #grip-right { right: calc(var(--dock-right, 300px) - 6px); }
 .resizing, .resizing * { cursor: ew-resize !important; user-select: none !important; }
-#tools { z-index: 7; } #tools [aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+#tools { z-index: 7; } #tools [aria-pressed=true], #tools [aria-pressed=true]:hover { background: var(--accent); color: var(--on-accent); }
 #home { width: calc(100% - var(--left, 0px) - var(--right, 0px)); margin-left: var(--left, 0px); }
 .panel { display: flex; flex-direction: column; min-height: 0; } .panel.grow { flex: 1; min-height: 200px; }
 .dock .panel { max-height: 60%; flex: none; } .dock .panel:only-child, .dock .panel.grow { max-height: none; flex: 1; } .dock .todo { overflow-y: auto; scrollbar-width: thin; }
 input[type=text].title { flex: 1; font-size: 19px; font-weight: 600; background: none; border-color: transparent; padding: 4px 8px; margin-left: -8px; width: calc(100% + 8px); }
 input[type=text].title:hover, input[type=text].title:focus { border-color: var(--line); }
-.dock input.title { margin-bottom: 8px; flex: none; }
+.dockhead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex: none; } .dockhead .title { min-width: 0; } .dockhead .x { flex: none; margin-right: -8px; }
 .panel .todo { margin: 10px 0 0; } .panel form { flex: none; }
 .todofoot { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); font-size: 13.5px; } .todofoot button { color: var(--accent); font-weight: 600; }
 .dock textarea.notes { flex: 1; height: auto; resize: none; }
