@@ -161,9 +161,14 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .chip { width: 26px; height: 26px; border-radius: 8px; background: #fff; display: grid; place-items: center; flex: none; } .chip svg { width: 16px; height: 16px; } .chip .el { font-size: 14px; }
 .tick { visibility: hidden; color: var(--accent); } [aria-checked=true] .tick { visibility: visible; } .menu [aria-checked=true] { background: var(--raised); }
 
-.dock { position: fixed; top: 0; bottom: 0; right: 0; width: var(--dock, 340px); max-width: 100vw; z-index: 5; display: flex; flex-direction: column; gap: 22px; padding: 20px 20px 72px; background: #1a202be0; overflow-y: auto; scrollbar-width: thin; }
-#dock-left { right: auto; left: 0; padding-bottom: 20px; }
-#tools { z-index: 6; } #tools [aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.dock { position: fixed; top: 0; bottom: 0; right: 0; width: var(--dock-right, 300px); max-width: 100vw; z-index: 5; display: flex; flex-direction: column; gap: 22px; padding: 20px 20px 72px; background: #1a202be0; overflow-y: auto; scrollbar-width: thin; }
+#dock-left { width: var(--dock-left, 300px); right: auto; left: 0; padding-bottom: 20px; }
+.grip { position: fixed; top: 0; bottom: 0; width: 12px; z-index: 6; cursor: ew-resize; touch-action: none; }
+.grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; background: transparent; transition: background .15s; }
+.grip:hover::after, .grip:focus-visible::after, .grip.on::after { background: var(--accent); } .grip:focus-visible { outline: none; }
+#grip-left { left: calc(var(--dock-left, 300px) - 6px); } #grip-right { right: calc(var(--dock-right, 300px) - 6px); }
+.resizing, .resizing * { cursor: ew-resize !important; user-select: none !important; }
+#tools { z-index: 7; } #tools [aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 #home { width: calc(100% - var(--left, 0px) - var(--right, 0px)); margin-left: var(--left, 0px); }
 .panel { display: flex; flex-direction: column; min-height: 0; } .panel.grow { flex: 1; min-height: 200px; }
 .dock .panel { max-height: 60%; flex: none; } .dock .panel:only-child, .dock .panel.grow { max-height: none; flex: 1; } .dock .todo { overflow-y: auto; scrollbar-width: thin; }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Marsa New Tab",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A private new tab page with a clock, search, shortcuts, folders, to-do list and notes. No ads and no tracking.",
   "minimum_chrome_version": "114",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn+YdWTz83bM3VjChseYnQq4E8HRZOf8GZwBngVJSu9CG0NQRlnvlrQhpd5aZASLFKa8E7kuZhAVbGlrKdBZHt7LmURXYBDk/URe5AIyJnofKw3hxDvOQbje46Mz8WLq7VJCBVzT8NEUSLr7lYHY1t9ieOsSWzKFbJvy6b3o43LyYsJPYJyjizsqS+37PSlTPKJFBuxNQbswJjorTkFxylixmv6AbXJG4jtUq1oY0Ljbkv1AuDr1muAcA4/0yCveLrlK2aw+ve8zLa3v2Rqd97f3rJi3BHM5ieZMOnlxl0LUL5Cu0FLcdRNAoB2bD4UrWi1z5Sokbq3wrBTsUBpxWnQIDAQAB",

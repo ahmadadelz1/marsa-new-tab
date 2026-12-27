@@ -16,7 +16,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 - Folders by dropping one icon on another, and pages with six animations
 - Search with the browser's own engine or 29 others, or several at once with Ctrl+click
 - Adjustable clock, date, icon names, wallpaper, darkness and blur
-- To-do list and notes beside the page: together, on separate sides, or just one of them
+- To-do list and notes beside the page: together, on separate sides, or just one of them, at the width you drag them to
 - Backup to a file, to a folder on the computer, or to your own Google Drive
 
 ## Permissions

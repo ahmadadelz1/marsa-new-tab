@@ -4,7 +4,7 @@ import * as drive from './drive.js';
 import * as google from './gdrive.js';
 import { SUGGESTIONS } from './suggestions.js';
 import { celebrate } from './confetti.js';
-import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -521,22 +521,47 @@ function drawSidebar() {
   const at = dockSides(), order = state.settings.sidebarTop === 'notes' ? ['notes', 'todo'] : ['todo', 'notes'];
   docked.todo ??= todoPanel(titleInput('todoTitle', 'To-do')); docked.notes ??= notesPanel(titleInput('notesTitle', 'Notes'));
   const used = ['left', 'right'].filter((side) => at.todo === side || at.notes === side);
-  const width = used.length === 2 ? Math.round(Math.max(240, Math.min(340, innerWidth * 0.21))) : 340;
-  const push = innerWidth > 900 ? width : 0; // on a small window the sidebar covers the page instead
+  const beside = innerWidth > 900; // on a small window the sidebar covers the page instead
+  const chosen = used.reduce((sum, side) => sum + state.settings[side + 'Width'], 0);
+  const fit = Math.min(1, (beside ? innerWidth - 420 : innerWidth) / (chosen || 1)); // always leave room for the page
+  let taken = 0;
   for (const side of ['left', 'right']) {
     const bar = $('dock-' + side), want = order.filter((k) => at[k] === side).map((k) => docked[k]);
     if (want.length !== bar.children.length || want.some((el, i) => bar.children[i] !== el)) {
       docked.notes.flush(); bar.replaceChildren(...want);
       for (const el of want) { panels.add(el); el.redraw(); }
     }
-    bar.hidden = !want.length;
-    root.style.setProperty('--' + side, (want.length ? push : 0) + 'px');
+    const width = Math.floor(state.settings[side + 'Width'] * fit), push = beside && want.length ? width : 0, grip = $('grip-' + side);
+    bar.hidden = grip.hidden = !want.length; taken += push;
+    grip.setAttribute('aria-valuenow', width); grip.setAttribute('aria-valuemin', RANGES[side + 'Width'][0]); grip.setAttribute('aria-valuemax', RANGES[side + 'Width'][1]);
+    root.style.setProperty('--dock-' + side, width + 'px'); root.style.setProperty('--' + side, push + 'px');
   }
-  root.style.setProperty('--dock', width + 'px');
   const shown = used.length > 0, button = $('panelbtn');
   button.setAttribute('aria-pressed', String(shown)); button.title = shown ? 'Hide tasks and notes' : 'Show tasks and notes';
   button.setAttribute('aria-label', button.title);
-  return innerWidth - used.length * push;
+  return innerWidth - taken;
+}
+/** Lets the inner edge of a sidebar be dragged, or moved with the arrow keys. */
+function resizable(side) {
+  const grip = $('grip-' + side), key = side + 'Width', [min, max] = RANGES[key], sign = side === 'left' ? 1 : -1;
+  const set = (px) => { state.settings[key] = Math.round(Math.max(min, Math.min(max, px))); };
+  let offset = null, frame = 0;
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    e.preventDefault(); grip.setPointerCapture(e.pointerId); grip.focus({ focusVisible: false });
+    offset = $('dock-' + side).offsetWidth - sign * e.clientX; grip.classList.add('on'); document.body.classList.add('resizing');
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (offset === null) return;
+    set(offset + sign * e.clientX); cancelAnimationFrame(frame); frame = requestAnimationFrame(render);
+  });
+  const end = () => { if (offset === null) return; offset = null; cancelAnimationFrame(frame); grip.classList.remove('on'); document.body.classList.remove('resizing'); commit(); };
+  grip.addEventListener('pointerup', end); grip.addEventListener('lostpointercapture', end);
+  grip.addEventListener('dblclick', () => { set(DEFAULT_SETTINGS[key]); commit(); });
+  grip.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key]; if (!step) return;
+    e.preventDefault(); e.stopPropagation(); set(state.settings[key] + sign * step); commit();
+  });
 }
 function toggleSidebar() {
   const s = state.settings, shown = s.sidebar && (s.todoSide !== 'off' || s.notesSide !== 'off');
@@ -606,8 +631,8 @@ function openSettings() {
     group('Clock', false, toggle('showClock', 'Show clock'), toggle('clock24', '24-hour clock'), toggle('seconds', 'Show seconds'), pick('clockFont', 'Font', FONTS, true), range('clockWeight', 'Thickness', 200, 800, 100), range('clockSize', 'Size', 32, 220, 2), color('clockColor', 'Color')),
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
     group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
-    group('Tasks and notes', false, toggle('sidebar', 'Show beside the page'), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }),
-      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one.'), toggle('celebrate', 'Celebrate finished tasks')),
+    group('Tasks and notes', false, toggle('sidebar', 'Show beside the page'), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
+      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), toggle('celebrate', 'Celebrate finished tasks')),
     group('Site names and icons', false, sites),
     group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,
       h('h3', {}, 'Backup file'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: exportBackup }, 'Save backup file'), h('button', { class: 'btn', onclick: () => pickFile('.json,application/json', importBackup) }, 'Restore backup')),
@@ -773,6 +798,7 @@ $('go').append(svg(UI.search)); $('add').append(svg(UI.plus)); $('settings').app
 $('add').addEventListener('click', () => editLink());
 $('panelbtn').append(svg(UI.panel, true));
 $('panelbtn').addEventListener('click', toggleSidebar);
+resizable('left'); resizable('right');
 $('settings').addEventListener('click', openSettings);
 $('viewport').addEventListener('contextmenu', (e) => { if (e.target.closest('.tile')) return; e.preventDefault(); menu(e.clientX, e.clientY, [['Add a shortcut', () => editLink()], ['Settings', openSettings]]); });
 let wheelAt = 0;
