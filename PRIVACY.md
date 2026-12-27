@@ -22,4 +22,4 @@ The use of information received from Google APIs will adhere to the [Chrome Web 
 
 **Deleting your data.** Removing the extension deletes everything it stored in the browser.
 
-**Questions.** Open an issue in this repository.
+**Questions.** [Open an issue](https://github.com/ahmadadelz1/marsa-new-tab/issues) in the project repository.
