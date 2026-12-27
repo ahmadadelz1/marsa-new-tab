@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.7.0
+MARSA NEW TAB 2.8.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,
@@ -15,6 +15,7 @@ the reload arrow on the Marsa New Tab card at edge://extensions.
 
 RESTORE A BACKUP
 Settings > Backup > Restore backup, then choose your backup file.
+A backup file from Infinity New Tab works too: its shortcuts and folders are added.
 
 USE
 - Drag an icon beside another to reorder, or onto another to make a folder.

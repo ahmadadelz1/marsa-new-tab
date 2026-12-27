@@ -7,6 +7,7 @@ import { celebrate } from './confetti.js';
 import { restartIfNewer, justUpdated, newer } from './update.js';
 import { NEWS } from './news.js';
 import { startTour } from './tour.js';
+import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
 import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
@@ -767,6 +768,8 @@ function openSettings() {
     group('Site names and icons', false, sites),
     group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,
       h('h3', {}, 'Backup file'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: exportBackup }, 'Save backup file'), h('button', { class: 'btn', onclick: () => pickFile('.json,application/json', importBackup) }, 'Restore backup')),
+      h('h3', {}, 'From Infinity New Tab'), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => pickFile('.infinity,.json,.txt,application/json,text/plain', importBackup) }, 'Add icons from Infinity')),
+      h('p', { class: 'note' }, 'Choose a backup file saved by Infinity. Its name starts with “infinityBackup”. Only shortcuts and folders are read. Icons that show a letter can be filled in with Find missing icons, under Site names and icons.'),
       h('p', { class: 'note' }, 'Your setup is stored in this browser. Save a backup before you remove the extension.')),
     group('Help', false, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { d.close(); startTour(h); } }, 'Take the tour'), h('button', { type: 'button', class: 'btn', onclick: () => showNews() }, 'What’s new')),
       h('p', { class: 'note' }, `Marsa New Tab ${chrome.runtime.getManifest().version}`)));
@@ -866,11 +869,35 @@ function exportBackup() {
   const a = h('a', { href: URL.createObjectURL(new Blob([backupText()], { type: 'application/json' })), download: `marsa-backup-${new Date().toLocaleDateString('en-CA')}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+/** Adds the shortcuts from an Infinity New Tab backup, or puts them in place of the current ones. */
+async function importInfinity({ pages, skipped }) {
+  const total = countLinks(pages), fresh = onlyNew(pages, state.pages), n = countLinks(fresh);
+  if (!total) { toast('There are no shortcuts in that file.'); return; }
+  const icons = (k) => `${k} ${k === 1 ? 'icon' : 'icons'}`;
+  const choice = await new Promise((done) => {
+    let picked = null;
+    const b = (label, v, cls) => h('button', { type: 'button', class: cls, onclick: () => { picked = v; d.close(); } }, label);
+    const d = dialog('', 'Add icons from Infinity', h('p', {}, `This backup has ${icons(total)}, counting the ones in folders. ${n === total ? 'All of them are new here.' : n ? `${n} of them ${n === 1 ? 'is' : 'are'} new here.` : 'You already have all of them.'}`),
+      skipped.length ? h('p', { class: 'note' }, `Left out because they only work inside Infinity: ${skipped.slice(0, 6).join(', ')}${skipped.length > 6 ? '…' : ''}`) : null,
+      h('p', { class: 'note' }, 'Adding puts them on new pages after yours. Replacing removes the icons you have now. Your settings, tasks and notes stay either way.'),
+      h('div', { class: 'row end' }, b('Replace my icons', 'replace', 'btn'), n ? b(`Add ${icons(n)}`, 'add', 'btn main') : null));
+    d.addEventListener('close', () => done(picked));
+  });
+  if (!choice) return;
+  const before = structuredClone(state), start = choice === 'add' ? state.pages.filter((p) => p.length).length : 0;
+  document.querySelector('dialog.side')?.close();
+  state = sanitize({ ...state, pages: choice === 'add' ? [...state.pages, ...fresh] : pages });
+  page = Math.min(start, state.pages.length - 1);
+  commit();
+  toast(choice === 'add' ? `Added ${icons(n)}.` : 'Icons replaced.', 'Undo', () => { state = before; page = 0; commit(); });
+}
 async function importBackup(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { /* handled below */ }
+  const other = readInfinity(data);
+  if (other) { await importInfinity(other); return; }
   if (!['marsa-new-tab', 'safe-infinity-new-tab'].includes(data?.app) || // the second is this extension's earlier name
-     !Array.isArray(data.state?.pages)) { toast('That is not a Marsa New Tab backup file.'); return; }
+     !Array.isArray(data.state?.pages)) { toast('That is not a backup file from Marsa New Tab or Infinity.'); return; }
   const before = state, beforeWall = wallpaper;
   const put = async (st, w) => { state = st; wallpaper = w; page = 0; syncPanels(); await (w ? chrome.storage.local.set({ wallpaper: w }) : chrome.storage.local.remove('wallpaper')); commit(); };
   document.querySelector('dialog.side')?.close();
