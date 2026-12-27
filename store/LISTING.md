@@ -12,6 +12,7 @@ Make every new tab yours, without handing your data to anyone.
 • Pages: spread shortcuts over several pages with the animation you like.
 • Search: uses the search engine your browser is set to. You can pick others, or search several at once.
 • To-do list and notes: keep them together, on opposite sides of the page, or show just one.
+• Weather: the current temperature beside the clock, for the city you choose.
 • Your look: change the wallpaper, blur, clock, date, fonts, colors and sizes.
 • Backup: save to a file, a folder on your computer, or your own Google Drive.
 
@@ -28,7 +29,7 @@ Replaces the new tab page with a customizable start page showing the user's shor
 - **Remote code:** none.
 
 ## Data disclosures
-Tick **Personally identifiable information** (the email address shown after Google sign-in), **Authentication information** (the Google access token) and **Website content** (the name and icon of sites the user adds, plus notes and tasks). Then tick all three certifications: data is not sold, not used for unrelated purposes, and not used for creditworthiness.
+Tick **Location** (the city chosen for the weather), **Personally identifiable information** (the email address shown after Google sign-in), **Authentication information** (the Google access token) and **Website content** (the name and icon of sites the user adds, plus notes and tasks). Then tick all three certifications: data is not sold, not used for unrelated purposes, and not used for creditworthiness.
 
 ## Images
 `images/` holds the 128px icon, five 1280×800 screenshots and the 440×280 tile.

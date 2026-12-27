@@ -22,6 +22,12 @@ svg { display: block; fill: currentColor; }
 #clock { display: flex; align-items: baseline; gap: 10px; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 2px 22px #0006; }
 #ampm { font-size: max(.28em, 12px); }
 #ampm:empty { display: none; }
+#now { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 32px; }
+#weather { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 14px; color: inherit; text-align: start; text-shadow: 0 1px 12px #0008; }
+#weather:hover { background: #ffffff1f; } #weather svg { width: 1.5em; height: 1.5em; flex: none; filter: drop-shadow(0 1px 5px #0005); }
+#weather .temp { display: block; line-height: 1.1; white-space: nowrap; } #weather .sky { display: block; font-size: 14px; line-height: 1.35; font-weight: 400; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note a { color: var(--accent); } form.row { flex-wrap: nowrap; } form.row input { flex: 1; min-width: 0; }
+.cities { display: flex; flex-direction: column; margin: 0 0 8px; } .cities button { text-align: start; padding: 8px 10px; border-radius: 8px; } .cities button:hover { background: var(--raised); } .cities small { color: var(--muted); margin-inline-start: 8px; }
 #date { margin-top: 8px; line-height: 1.3; text-shadow: 0 1px 10px #0009; }
 #search { margin-top: clamp(16px, 3.4vh, 34px); width: min(620px, 100%); height: 52px; display: flex; align-items: center; border-radius: 26px; background: #fffffff0; color: #1c222c; box-shadow: 0 6px 26px #0003; }
 #search:focus-within { background: #fff; box-shadow: 0 0 0 3px var(--accent), 0 6px 26px #0003; }

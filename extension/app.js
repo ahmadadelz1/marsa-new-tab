@@ -5,6 +5,7 @@ import * as google from './gdrive.js';
 import { SUGGESTIONS } from './suggestions.js';
 import { celebrate } from './confetti.js';
 import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -137,9 +138,10 @@ function render() {
   root.style.setProperty('--cols', Math.max(2, Math.min(s.cols, Math.floor((room - pad) / (s.icon + 36)))));
   root.style.setProperty('--rows', s.rows);
   $('track').dataset.anim = s.pageAnim;
-  Object.assign($('clock').style, { color: s.clockColor, fontSize: `min(${s.clockSize}px, 26vh, ${Math.round(room * (s.seconds ? 0.15 : 0.22))}px)`, fontFamily: FONTS[s.clockFont][1], fontWeight: s.clockWeight });
+  Object.assign($('clock').style, { color: s.clockColor, fontSize: `min(${s.clockSize}px, 26vh, ${Math.round(room * (s.seconds ? 0.15 : 0.22) * (s.showWeather ? 0.75 : 1))}px)`, fontFamily: FONTS[s.clockFont][1], fontWeight: s.clockWeight });
   Object.assign($('date').style, { color: s.dateColor, fontSize: s.dateSize + 'px', fontFamily: FONTS[s.dateFont][1] });
   document.body.classList.toggle('no-labels', !s.showLabels);
+  drawWeather();
   $('clock').hidden = !s.showClock; $('date').hidden = !s.showDate; $('search').hidden = !s.showSearch;
   const picked = s.engines.map((k) => ENGINES[k][0]), more = picked.length - 1, lead = s.engine === 'default' ? 'the web' : picked[0];
   $('engine').replaceChildren(engineIcon(s.engine), ...(more ? [h('span', { class: 'badge' }, '+' + more)] : []));
@@ -570,6 +572,36 @@ function toggleSidebar() {
   commit();
 }
 
+function drawWeather() {
+  const s = state.settings, box = $('weather'), place = state.weather;
+  box.hidden = !s.showWeather;
+  if (!s.showWeather) return;
+  Object.assign(box.style, { color: s.clockColor, fontFamily: FONTS[s.clockFont][1], fontSize: Math.max(22, Math.min(56, Math.round(s.clockSize * 0.4))) + 'px' });
+  const now = place && current(place, drawWeather);
+  const label = !place ? 'Choose your city' : now ? `${place.name}, ${describe(now.code)}` : `${place.name}, ${failed(place) ? 'not available' : 'loading'}`;
+  box.replaceChildren(...(now ? [weatherIcon(now.code, now.day)] : []), h('span', {}, now ? h('span', { class: 'temp' }, `${Math.round(now.temp) || 0}°C`) : null, h('span', { class: 'sky', dir: 'auto' }, label)));
+  box.title = now ? `Updated ${new Date(now.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: s.clock24 ? 'h23' : 'h12' })}. Click to change the city.` : 'Click to choose the city';
+}
+/** The city search shown in Settings. */
+function cityPicker(onpick) {
+  const list = h('div', { class: 'cities' }), input = h('input', { type: 'text', dir: 'auto', maxlength: 80, placeholder: 'Type your city', 'aria-label': 'City', value: state.weather?.name ?? '' });
+  let asked = 0;
+  const say = (text) => list.replaceChildren(h('p', { class: 'note' }, text));
+  const search = async (e) => {
+    e.preventDefault();
+    const text = input.value.trim(), turn = ++asked; if (text.length < 2) return;
+    say('Searching…');
+    try {
+      const found = await findCity(text); if (turn !== asked) return;
+      if (!found.length) return say('No city found. Check the spelling or try a bigger city nearby.');
+      list.replaceChildren(...found.map((c) => h('button', { type: 'button', onclick: () => {
+        state.weather = { name: c.name, lat: c.lat, lon: c.lon }; state.settings.showWeather = true; input.value = c.name; list.replaceChildren(); commit(); onpick();
+      } }, h('bdi', {}, c.name), h('small', { dir: 'auto' }, c.area))));
+    } catch { if (turn === asked) say("Couldn't reach the weather service. Check your connection and try again."); }
+  };
+  return [h('form', { class: 'row', onsubmit: search }, input, h('button', { class: 'btn' }, 'Find')), list];
+}
+
 function openSettings() {
   const s = () => state.settings;
   const toggle = (key, label) => h('label', { class: 'opt' }, h('span', {}, label), h('input', { type: 'checkbox', role: 'switch', checked: s()[key], onchange: (e) => { s()[key] = e.target.checked; commit(); } }));
@@ -629,6 +661,9 @@ function openSettings() {
       toggle('showLabels', 'Show names'), color('labelColor', 'Name color'), range('labelSize', 'Name size', 10, 22),
       pick('pageAnim', 'Page animation', ANIMATIONS), range('animSpeed', 'Animation length', 120, 1200, 20), still, toggle('newTab', 'Open sites in a new tab')),
     group('Clock', false, toggle('showClock', 'Show clock'), toggle('clock24', '24-hour clock'), toggle('seconds', 'Show seconds'), pick('clockFont', 'Font', FONTS, true), range('clockWeight', 'Thickness', 200, 800, 100), range('clockSize', 'Size', 32, 220, 2), color('clockColor', 'Color')),
+    group('Weather', false, toggle('showWeather', 'Show weather beside the clock'),
+      ...cityPicker(() => { for (const o of d.querySelectorAll('.opt')) if (o.textContent === 'Show weather beside the clock') o.querySelector('input').checked = true; }),
+      h('p', { class: 'note' }, 'Current temperature in Celsius, updated every 30 minutes. Your city goes to ', h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noreferrer' }, 'Open-Meteo'), ', which provides the weather data. Nothing is sent while this is off.')),
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
     group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
     group('Tasks and notes', false, toggle('sidebar', 'Show beside the page'), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
@@ -796,6 +831,7 @@ function engineMenu() {
 $('engine').addEventListener('click', engineMenu);
 $('go').append(svg(UI.search)); $('add').append(svg(UI.plus)); $('settings').append(svg(UI.sliders, true));
 $('add').addEventListener('click', () => editLink());
+$('weather').addEventListener('click', () => { openSettings(); const g = [...document.querySelectorAll('dialog details')].find((x) => x.firstChild.textContent === 'Weather'); g.open = true; g.scrollIntoView({ block: 'nearest' }); g.querySelector('input[type=text]').focus(); });
 $('panelbtn').append(svg(UI.panel, true));
 $('panelbtn').addEventListener('click', toggleSidebar);
 resizable('left'); resizable('right');
@@ -834,6 +870,8 @@ if (!stored.state) save();
 render();
 $('home').hidden = false;
 setInterval(tick, 1000);
+setInterval(() => state && !document.hidden && drawWeather(), 60e3);
+addEventListener('visibilitychange', () => state && !document.hidden && drawWeather());
 // A change made just before a tab closed may not have been backed up yet.
 const { changedAt = 0, backupAt = 0, googleAt = 0 } = await chrome.storage.local.get(['changedAt', 'backupAt', 'googleAt']);
 if (changedAt > backupAt || changedAt > googleAt) queueBackup();

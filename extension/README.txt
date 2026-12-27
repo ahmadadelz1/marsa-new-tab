@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.3.0
+MARSA NEW TAB 2.4.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,
@@ -30,6 +30,9 @@ BACKUP
 Settings > Backup has three ways: sign in with Google (once it is set up), a folder on
 this computer such as one Google Drive for desktop syncs, or a file you save yourself.
 Automatic backups run after every change and keep the newest 30 days.
+
+WEATHER
+Settings > Weather, type your city and choose it. Data by Open-Meteo.com (CC BY 4.0).
 
 SEARCH
 Click the icon in the search bar to change engine. Hold Ctrl and click to pick several;

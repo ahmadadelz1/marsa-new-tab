@@ -59,7 +59,7 @@ export const DATES = {
 export const ANIMATIONS = { slide: 'Slide', fade: 'Fade', zoom: 'Zoom', flip: 'Flip', rise: 'Rise', none: 'None' };
 
 export const DEFAULT_SETTINGS = {
-  engine: 'default', newTab: false, clock24: false, showClock: true, showDate: true, showSearch: true,
+  engine: 'default', newTab: false, clock24: false, showClock: true, showDate: true, showSearch: true, showWeather: false,
   showLabels: true, cols: 8, rows: 3, icon: 72, round: 25, wall: 'dusk', dim: 10, blur: 0,
   labelColor: '#ffffff', labelSize: 13, pageAnim: 'slide', animSpeed: 320,
   clockColor: '#ffffff', clockSize: 96, clockFont: 'modern', clockWeight: 300, seconds: false,
@@ -74,7 +74,7 @@ const HEX = /^#[0-9a-f]{6}$/;
 
 export function defaults() {
   return {
-    v: 1, settings: { ...DEFAULT_SETTINGS, engines: ['default'] }, notes: '', todo: [], todoTitle: 'To-do', notesTitle: 'Notes',
+    v: 1, settings: { ...DEFAULT_SETTINGS, engines: ['default'] }, notes: '', todo: [], todoTitle: 'To-do', notesTitle: 'Notes', weather: null,
     pages: [[
       link('Google', 'https://www.google.com/'), link('YouTube', 'https://www.youtube.com/'),
       link('Gmail', 'https://mail.google.com/'), link('WhatsApp', 'https://web.whatsapp.com/'),
@@ -109,7 +109,7 @@ const isPicture = (v) => typeof v === 'string' && v.length < 600000 && /^data:im
 
 /** Rebuilds state from anything (storage or a backup file), keeping only known, valid fields. */
 export function sanitize(raw) {
-  const s = { v: 1, settings: { ...DEFAULT_SETTINGS }, notes: str(raw?.notes, 200000), todo: [], todoTitle: str(raw?.todoTitle, 60).trim() || 'To-do', notesTitle: str(raw?.notesTitle, 60).trim() || 'Notes', pages: [] };
+  const s = { v: 1, settings: { ...DEFAULT_SETTINGS }, notes: str(raw?.notes, 200000), todo: [], todoTitle: str(raw?.todoTitle, 60).trim() || 'To-do', notesTitle: str(raw?.notesTitle, 60).trim() || 'Notes', weather: null, pages: [] };
   const rs = raw?.settings ?? {};
   for (const [k, d] of Object.entries(DEFAULT_SETTINGS)) {
     const v = rs[k];
@@ -118,6 +118,8 @@ export function sanitize(raw) {
     else if (CHOICES[k]) { if (typeof v === 'string' && Object.hasOwn(CHOICES[k], v)) s.settings[k] = v; }
     else if (k.endsWith('Color') && HEX.test(v)) s.settings[k] = v;
   }
+  const w = raw?.weather;
+  if (w && str(w.name, 80).trim() && Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180) s.weather = { name: str(w.name, 80).trim(), lat: Number(w.lat), lon: Number(w.lon) };
   // Version 2.1 and earlier kept both on one side.
   if (['left', 'right'].includes(rs.sidebarSide) && !rs.todoSide) { s.settings.todoSide = rs.sidebarSide; s.settings.notesSide = rs.sidebarSide === 'left' ? 'right' : 'left'; }
   // engine is the main one; engines is every one a search is sent to, main one first.
