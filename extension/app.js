@@ -48,6 +48,7 @@ const UI = {
   check: 'M9.5 16.2 5.3 12l-1.800 1.800 6 6 11-11L18.700 7z',
   globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.100V8H7.200A12 12 0 0 1 11 4.100ZM13 4.100A12 12 0 0 1 16.800 8H13ZM5 10h6v4H4.300a8 8 0 0 1 0-4Zm8 0h6.700a8 8 0 0 1 0 4H13Zm-5.800 6H11v3.900A12 12 0 0 1 7.200 16ZM13 16h3.800a12 12 0 0 1-3.800 3.900Z',
   grip: 'M8 5h3v3H8Zm5 0h3v3h-3ZM8 10.500h3v3H8Zm5 0h3v3h-3ZM8 16h3v3H8Zm5 0h3v3h-3Z',
+  pen: 'M4 16.500V20h3.500L18.100 9.400l-3.500-3.500ZM20.700 6.800a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0l-1.500 1.500 3.500 3.500Z',
   notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
 };
 
@@ -59,13 +60,22 @@ function save() {
 function commit() { tidy(state); save(); render(); }
 
 let toastTimer;
+/** A short message at the bottom. It leaves by itself, but waits while the pointer or keyboard is on it. */
 function toast(text, action, fn) {
   document.querySelector('.toast')?.remove();
   clearTimeout(toastTimer);
-  const el = h('div', { class: 'toast', role: 'status' }, h('span', {}, text),
-    action && h('button', { onclick: () => { el.remove(); fn(); } }, action));
+  const move = (frames, options) => !lessMotion() && el.animate(frames, options);
+  const leave = () => {
+    clearTimeout(toastTimer);
+    const out = move([{ transform: 'translate(-50%, 0)', opacity: 1 }, { transform: 'translate(-50%, 90px)', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.5, 0, .8, .4)', fill: 'forwards' });
+    if (out) out.finished.then(() => el.remove(), () => {}); else el.remove();
+  };
+  const wait = (ms) => { clearTimeout(toastTimer); toastTimer = setTimeout(leave, ms); };
+  const el = h('div', { class: 'toast', role: 'status', onpointerenter: () => clearTimeout(toastTimer), onpointerleave: () => wait(1200), onfocusin: () => clearTimeout(toastTimer), onfocusout: () => wait(1200) },
+    h('span', {}, text), action && h('button', { onclick: () => { el.remove(); clearTimeout(toastTimer); fn(); } }, action));
   topLayer().append(el);
-  toastTimer = setTimeout(() => el.remove(), 7000);
+  move([{ transform: 'translate(-50%, 40px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+  wait(action ? 3000 : 1800); // long enough to reach the button when there is one
 }
 const topLayer = () => [...document.querySelectorAll('dialog[open]')].pop() ?? document.body;
 
@@ -509,10 +519,21 @@ function editLink(id) {
 /* ---------- to-do and notes: the same panels are used in the sidebar and in pop-ups ---------- */
 const panels = new Set();
 function syncPanels(except) { for (const p of panels) { if (!p.isConnected) panels.delete(p); else if (p !== except) p.redraw(); } }
+/** The name of the task list or the notes, and the pen button that lets it be changed. */
 function titleInput(key, fallback) {
-  return h('input', { type: 'text', class: 'title', dir: 'auto', maxlength: 60, value: state[key], 'aria-label': `${fallback} title`, title: 'Click to rename',
-    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
-    onchange: (e) => { state[key] = e.target.value.trim() || fallback; e.target.value = state[key]; save(); syncPanels(); } });
+  const input = h('input', { type: 'text', class: 'title', dir: 'auto', maxlength: 60, value: state[key], readonly: true, tabindex: '-1', 'aria-label': `${fallback} title`,
+    onkeydown: (e) => {
+      if (e.key === 'Enter') input.blur();
+      else if (e.key === 'Escape' && !input.readOnly) { e.preventDefault(); e.stopPropagation(); input.value = state[key]; input.blur(); }
+    },
+    onblur: () => {
+      if (input.readOnly) return;
+      input.readOnly = true; input.tabIndex = -1; input.setSelectionRange(0, 0);
+      const name = input.value.trim() || fallback; input.value = name;
+      if (name !== state[key]) { state[key] = name; save(); syncPanels(); }
+    } });
+  const pen = h('button', { type: 'button', class: 'x pen', title: 'Rename', 'aria-label': `Rename ${fallback}`, onclick: () => { input.readOnly = false; input.tabIndex = 0; input.focus(); input.select(); } }, svg(UI.pen));
+  return [input, pen];
 }
 function todoPanel(head) {
   const title = head?.querySelector('input');

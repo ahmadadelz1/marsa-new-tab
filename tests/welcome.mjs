@@ -15,7 +15,7 @@ for (let i = 0; i < 6; i++) {
 ok('six steps', new Set(seen).size === 6, seen.join()); ok('each card is on screen', fits); ok('no card covers what it points at', apart);
 await p.waitForTimeout(80); ok('tour ends', await p.locator('dialog.tour').count() === 0);
 await p.close(); p = await open(); ok('tour is not shown again, and no news on a first install', await p.locator('dialog').count() === 0);
-await p.click('#settings'); await p.click('summary >> text=Help'); await p.click('text=Take the tour'); await p.waitForSelector('dialog.tour');
+await p.click('#settings'); await p.click('summary >> text=Help'); await p.click('text=Take the tour'); await p.waitForSelector('dialog.tour'); await p.waitForTimeout(80); // a closed dialog is removed a moment later
 ok('settings closes for the tour', await p.locator('dialog.side').count() === 0);
 await p.setViewportSize({ width: 480, height: 640 }); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(330); ok('fits a small window', await inside(p)); await p.click('.tourcard >> text=Skip');
 await p.setViewportSize({ width: 1440, height: 860 });

@@ -1,5 +1,9 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.12.0', items: [
+    ['Names stay put', 'The names of your tasks and notes change only when you click the pen beside the close button.'],
+    ['Quicker messages', 'Messages at the bottom leave sooner and slide away. Point at one to keep it open.'],
+  ] },
   { version: '2.11.0', items: [['A smoother start', 'The clock, search bar and icons glide in when you open a new tab. Pick a style or turn it off in Settings, under Icons and pages.']] },
   { version: '2.10.0', items: [
     ['Drag tasks and notes', 'Drag either one by its title to the left or right side, or above or below the other.'],

@@ -111,7 +111,7 @@ input[type=text], textarea, select { width: 100%; padding: 9px 12px; border: 1px
 .folderdlg { width: calc(var(--cols) * (var(--icon) + 36px) + 56px); max-width: calc(100vw - 32px); padding: 20px 28px 26px; }
 .folderdlg .label { color: var(--text); }
 .folderdlg .title { flex: 1; font-size: 20px; font-weight: 600; background: none; border-color: transparent; padding: 4px 8px; margin-left: -8px; }
-.folderdlg .title:hover, .folderdlg .title:focus { border-color: var(--line); }
+.folderdlg .title:not(:read-only):hover, .folderdlg .title:focus { border-color: var(--line); }
 .folderdlg .grid { justify-content: start; align-content: start; }
 
 dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; border-radius: 0; width: 380px; }
@@ -131,7 +131,7 @@ dialog.side { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; border-radiu
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border-radius: 8px; text-align: left; }
 .menu button:hover, .menu button:focus { background: var(--raised); outline: 0; }
 .menu .bad { color: var(--danger); } .menu svg { width: 17px; height: 17px; }
-.toast { position: fixed; inset: auto auto 58px 50%; transform: translateX(-50%); z-index: 50; display: flex; gap: 16px; align-items: center; padding: 11px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px #0007; }
+.toast { position: fixed; inset: auto auto 58px 50%; transform: translate(-50%, 0); z-index: 50; display: flex; gap: 16px; align-items: center; padding: 11px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px #0007; }
 .toast button { color: var(--accent); font-weight: 600; }
 
 .todo { list-style: none; margin: 0 0 14px; padding: 0; }
@@ -188,7 +188,8 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .panel { display: flex; flex-direction: column; min-height: 0; } .panel.grow { flex: 1; min-height: 200px; }
 .dock .panel { max-height: 60%; flex: none; } .dock .panel:only-child, .dock .panel.grow { max-height: none; flex: 1; } .dock .todo { overflow-y: auto; scrollbar-width: thin; }
 input[type=text].title { flex: 1; font-size: 19px; font-weight: 600; background: none; border-color: transparent; padding: 4px 8px; margin-left: -8px; width: calc(100% + 8px); }
-input[type=text].title:hover, input[type=text].title:focus { border-color: var(--line); }
+input[type=text].title:focus { border-color: var(--line); }
+input.title:read-only { pointer-events: none; text-overflow: ellipsis; border-color: transparent !important; } .pen { flex: none; margin-right: -10px; } .dockhead .pen { margin-right: 0; }
 .dockhead { cursor: grab; touch-action: none; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex: none; } .dockhead .title { min-width: 0; } .dockhead .x { flex: none; margin-right: -8px; }
 .panel .todo { margin: 10px 0 0; } .panel form { flex: none; }
 .todofoot { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); font-size: 13.5px; } .todofoot button { color: var(--accent); font-weight: 600; }
