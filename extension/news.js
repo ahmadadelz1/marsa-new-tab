@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.13.0', items: [['See all you type', 'The task box now grows onto new lines, so long tasks stay in view while you write and edit them.']] },
   { version: '2.12.0', items: [
     ['Names stay put', 'The names of your tasks and notes change only when you click the pen beside the close button.'],
     ['Quicker messages', 'Messages at the bottom leave sooner and slide away. Point at one to keep it open.'],

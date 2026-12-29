@@ -535,10 +535,15 @@ function titleInput(key, fallback) {
   const pen = h('button', { type: 'button', class: 'x pen', title: 'Rename', 'aria-label': `Rename ${fallback}`, onclick: () => { input.readOnly = false; input.tabIndex = 0; input.focus(); input.select(); } }, svg(UI.pen));
   return [input, pen];
 }
+/** Enter saves a task; the box itself wraps long text onto new lines, so it never has line breaks of its own. */
+const oneLine = (text) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 function todoPanel(head) {
   const title = head?.querySelector('input');
   const list = h('ul', { class: 'todo' }), foot = h('div', { class: 'todofoot' });
-  const input = h('input', { type: 'text', dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task' });
+  const input = h('textarea', { class: 'newtask', rows: 1, dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task', onkeydown: (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault(); input.form.requestSubmit();
+  } });
   const change = () => { save(); el.redraw(); syncPanels(el); };
   let busy = false; // true while a task is being edited or dragged, so the list isn't rebuilt under it
   const row = (t) => h('li', { class: t.done ? 'done' : '', 'data-id': t.id },
@@ -559,11 +564,11 @@ function todoPanel(head) {
     busy = true;
     const finish = (keep) => {
       if (!busy) return; busy = false;
-      const text = field.value.trim(), now = state.todo.find((x) => x.id === id);
+      const text = oneLine(field.value), now = state.todo.find((x) => x.id === id);
       if (keep && text && now && text !== now.text) { now.text = text; change(); } else el.redraw();
     };
-    const field = h('input', { type: 'text', class: 'edit', dir: 'auto', maxlength: 500, value: task.text, 'aria-label': 'Edit task', onblur: () => finish(true), onkeydown: (e) => {
-      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    const field = h('textarea', { class: 'edit', rows: 1, dir: 'auto', maxlength: 500, value: task.text, 'aria-label': 'Edit task', onblur: () => finish(true), onkeydown: (e) => {
+      if ((e.key !== 'Enter' && e.key !== 'Escape') || e.isComposing) return;
       e.preventDefault(); e.stopPropagation(); finish(e.key === 'Enter');
       list.querySelector(`[data-id="${id}"] .text`)?.focus();
     } });
@@ -601,7 +606,7 @@ function todoPanel(head) {
     addEventListener('pointercancel', () => drop(false), on); addEventListener('blur', () => drop(false), on);
     frame = requestAnimationFrame(place);
   };
-  const el = h('section', { class: 'panel' }, head, h('form', { onsubmit: (e) => { e.preventDefault(); const text = input.value.trim(); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
+  const el = h('section', { class: 'panel' }, head, h('form', { onsubmit: (e) => { e.preventDefault(); const text = oneLine(input.value); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
   el.redraw = () => {
     if (title && document.activeElement !== title) title.value = state.todoTitle;
     if (!busy) list.replaceChildren(...state.todo.map(row));
