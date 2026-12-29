@@ -1,5 +1,9 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.15.0', items: [
+    ['Quick reminders', 'Press the bell beside “Add a task” to pick an exact time. With Google Tasks connected, you can keep a task in this browser only.'],
+    ['Undo a delete', 'Deleted a task by mistake? Press Undo in the message at the bottom.'],
+  ] },
   { version: '2.14.0', items: [
     ['Google Tasks', 'Optional. Keep your to-do list and a “⚓New Tab Tasks” list in Google Tasks the same. Connect it in Settings, under Tasks and notes.'],
     ['Due dates and reminders', 'Open the ⋯ beside a task to add details, a due date, a reminder time or subtasks.'],

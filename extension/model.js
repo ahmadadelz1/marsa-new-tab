@@ -213,13 +213,16 @@ export function orderTasks(list) {
 }
 export function cleanTasks(list) {
   const seen = new Set();
-  return orderTasks(list.slice(0, 1000).filter((t) => t && typeof t.text === 'string').map((t) => {
+  const out = orderTasks(list.slice(0, 1000).filter((t) => t && typeof t.text === 'string').map((t) => {
     let id = str(t.id, 64);
     if (!id || seen.has(id)) id = uid();
     seen.add(id);
     return { id, text: str(t.text, 1024), done: !!t.done, notes: str(t.notes, 8192), due: DAY.test(t.due) ? t.due : null,
-      remind: t.remind === 'none' || MOMENT.test(t.remind) ? t.remind : null, parent: str(t.parent, 64) || null };
+      remind: t.remind === 'none' || MOMENT.test(t.remind) ? t.remind : null, parent: str(t.parent, 64) || null, ...(t.local && { local: true }) };
   }));
+  // A subtask goes wherever its task goes: it can't be in Google Tasks without it, or the other way round.
+  for (const t of out) if (t.parent) { if (out.find((p) => p.id === t.parent).local) t.local = true; else delete t.local; }
+  return out;
 }
 /** When to notify about a task, as a time in milliseconds, or null. Local time throughout. */
 export function reminderAt(task, settings) {

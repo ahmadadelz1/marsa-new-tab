@@ -127,6 +127,45 @@ const shown = () => p.evaluate(() => chrome.notifications.getAll().then((a) => O
 ok('a reminder notifies', await until(async () => (await shown()).some((k) => k.startsWith('task:r1:'))), String(await shown()));
 ok('something long overdue does not', !(await shown()).some((k) => k.startsWith('task:r2:')));
 
+// a quick reminder, kept out of Google
+const at = new Date(Date.now() + 26 * 3600e3), later = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+await p.keyboard.press('Escape'); await sync();
+await p.locator('.dock [aria-label="Add with a reminder"]').click();
+ok('the reminder time is offered', await p.locator('.dock .quick input[type=datetime-local]').inputValue() !== '' && await p.locator('.dock .quick .keep').isVisible());
+await p.locator('.dock .quick input[type=datetime-local]').fill('2020-01-01T10:00'); await box.fill('Secret call'); await box.press('Enter');
+ok('a past time is refused', !(await names()).includes('Secret call'));
+await p.locator('.dock .quick input[type=datetime-local]').fill(later); await p.locator('.dock .quick .keep input').check();
+await p.screenshot({ path: 'shots/v-quick.png' });
+await p.getByRole('button', { name: 'Add reminder' }).click(); await p.waitForTimeout(2200); await sync();
+const secret = () => state().then((s) => s.todo.find((t) => t.text === 'Secret call'));
+ok('added with its time', (await secret())?.remind === later);
+ok('and kept out of Google', !gl().some((t) => t.title === 'Secret call') && !JSON.stringify(g.writes).includes('Secret'));
+ok('marked as only here', /Only here/.test(await row('Secret call').locator('.chip').textContent()));
+gl().reverse(); for (const t of gl()) delete t.parent; await sync();
+ok('a sync that reorders keeps it', !!(await secret()));
+await row('Secret call').locator('.more').click(); await row('Secret call').locator('.keep input').uncheck();
+ok('it can be sent to Google later', await until(() => gl().some((t) => t.title === 'Secret call')));
+await row('Secret call').locator('.keep input').check();
+ok('and taken back, staying here', await until(() => !gl().some((t) => t.title === 'Secret call')) && !!(await secret()));
+await row('Secret call').locator('.more').click();
+await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true)));
+
+// undo a delete
+await p.keyboard.press('Escape'); await sync();
+const order = await names(), google0 = remote();
+await row('Milk').first().locator('button[aria-label^=Remove]').click();
+ok('a delete offers Undo', await p.locator('.toast button', { hasText: 'Undo' }).isVisible() && !(await names()).includes('Oat milk'));
+await p.waitForTimeout(2200); // long enough for Google to be told
+await p.locator('.toast button', { hasText: 'Undo' }).click();
+ok('Undo brings the task back with its subtasks, in place', await until(async () => (await names()) === order), `${await names()} | ${order}`);
+ok('and back to Google too', await until(() => remote().split(',').sort().join() === google0.split(',').sort().join()), `${remote()} | ${google0}`);
+const count = (await state()).todo.length;
+await p.locator('.dock .todo li button[aria-label^=Remove]').last().click(); await p.locator('.dock .todo li button[aria-label^=Remove]').last().click();
+ok('two deletes in a row are counted', /2 tasks deleted/.test(await p.locator('.toast').textContent()));
+await p.locator('.toast button', { hasText: 'Undo' }).click();
+ok('and both come back', (await state()).todo.length === count);
+await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true)));
+
 // disconnect keeps the list here and gives the name back
 await p.getByRole('button', { name: 'Disconnect' }).click().catch(async () => { await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true))); await p.getByRole('button', { name: 'Disconnect' }).click(); });
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);

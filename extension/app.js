@@ -51,6 +51,7 @@ const UI = {
   globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.100V8H7.200A12 12 0 0 1 11 4.100ZM13 4.100A12 12 0 0 1 16.800 8H13ZM5 10h6v4H4.300a8 8 0 0 1 0-4Zm8 0h6.700a8 8 0 0 1 0 4H13Zm-5.800 6H11v3.900A12 12 0 0 1 7.200 16ZM13 16h3.800a12 12 0 0 1-3.800 3.900Z',
   grip: 'M8 5h3v3H8Zm5 0h3v3h-3ZM8 10.500h3v3H8Zm5 0h3v3h-3ZM8 16h3v3H8Zm5 0h3v3h-3Z',
   more: 'M5 10.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Zm7 0a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Zm7 0a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Z',
+  bell: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm7-6V11a7 7 0 0 0-5.500-6.800V3a1.500 1.500 0 0 0-3 0v1.200A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z',
   pen: 'M4 16.500V20h3.500L18.100 9.400l-3.500-3.500ZM20.700 6.800a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0l-1.500 1.500 3.500 3.500Z',
   notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
 };
@@ -543,6 +544,9 @@ function titleInput(key, fallback) {
 /** Enter saves a task; the box itself wraps long text onto new lines, so it never has line breaks of its own. */
 const oneLine = (text) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 const newTask = (text, parent = null) => ({ id: uid(), text, done: false, notes: '', due: null, remind: null, parent });
+/** A moment as a date-and-time box writes it, in local time. */
+const moment = (d) => `${d.toLocaleDateString('en-CA')}T${d.toTimeString().slice(0, 5)}`;
+const nextHour = () => { const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0); return moment(d); };
 const mayNotify = () => chrome.permissions?.contains({ permissions: ['notifications'] }) ?? Promise.resolve(false);
 /** Must be called straight from a click, because the browser shows its own question. */
 const allowNotify = () => chrome.permissions?.request({ permissions: ['notifications'] }).catch(() => false) ?? Promise.resolve(false);
@@ -550,6 +554,7 @@ function todoPanel(head) {
   const title = head?.querySelector('input');
   const list = h('ul', { class: 'todo' }), foot = h('div', { class: 'todofoot' });
   let expanded = null; // the task whose details are open
+  let deleted = [], deletedAt = 0; // what Undo would bring back
   const input = h('textarea', { class: 'newtask', rows: 1, dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task', onkeydown: (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault(); input.form.requestSubmit();
@@ -570,13 +575,26 @@ function todoPanel(head) {
     } }),
     h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text), dueChip(t)),
     h('button', { class: 'x more', type: 'button', title: 'Details, due date and reminder', 'aria-label': `Details for ${t.text}`, 'aria-expanded': String(expanded === t.id), onclick: () => { expanded = expanded === t.id ? null : t.id; el.redraw(true); list.querySelector(`[data-id="${t.id}"] .more`)?.focus(); } }, svg(UI.more)),
-    h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => { state.todo = state.todo.filter((x) => x.id !== t.id && x.parent !== t.id); change(); } }, svg(UI.close)),
+    h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => remove(t.id) }, svg(UI.close)),
     expanded === t.id && details(t));
+  /** Deletes a task and its subtasks, with a few seconds to take it back. Deletes made in a row are undone together. */
+  const remove = (id) => {
+    const gone = state.todo.map((task, at) => ({ task, at })).filter(({ task }) => task.id === id || task.parent === id);
+    if (!gone.length) return;
+    deleted = Date.now() - deletedAt < 3000 ? [...deleted, gone] : [gone]; deletedAt = Date.now();
+    state.todo = state.todo.filter((x) => x.id !== id && x.parent !== id); change();
+    const batches = deleted;
+    toast(batches.length > 1 ? `${batches.length} tasks deleted.` : 'Task deleted.', 'Undo', () => {
+      const list = [...state.todo];
+      for (const batch of [...batches].reverse()) for (const { task, at } of batch) if (!list.some((x) => x.id === task.id)) list.splice(at, 0, task);
+      state.todo = orderTasks(list); deletedAt = 0; change();
+    });
+  };
   const dueChip = (t) => {
     const at = reminderAt({ ...t, done: false }, state.settings);
     const day = (v) => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     const time = at !== null ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
-    const label = [t.due && day(t.due + 'T12:00'), t.remind && t.remind !== 'none' && `⏰ ${t.due === t.remind.slice(0, 10) ? '' : day(at) + ' '}${time}`].filter(Boolean).join(' · ');
+    const label = [t.local && tasksLink?.on && 'Only here', t.due && day(t.due + 'T12:00'), t.remind && t.remind !== 'none' && `⏰ ${t.due === t.remind.slice(0, 10) ? '' : day(at) + ' '}${time}`].filter(Boolean).join(' · ');
     const late = !t.done && t.due && t.due < new Date().toLocaleDateString('en-CA');
     return h('small', { class: late ? 'chip late' : 'chip', hidden: !label }, label);
   };
@@ -604,11 +622,15 @@ function todoPanel(head) {
     const sub = !t.parent && h('textarea', { class: 'subtask', rows: 1, dir: 'auto', maxlength: 500, placeholder: 'Add a subtask', 'aria-label': 'New subtask', onkeydown: (e) => {
       if (e.key !== 'Enter' || e.isComposing) return;
       e.preventDefault(); const text = oneLine(sub.value); if (!text) return;
-      state.todo = orderTasks([...state.todo, newTask(text, t.id)]); save(); syncPanels(el); el.redraw(true);
+      state.todo = orderTasks([...state.todo, { ...newTask(text, t.id), ...(task()?.local && { local: true }) }]); save(); syncPanels(el); el.redraw(true);
       list.querySelector(`[data-id="${t.id}"] .subtask`)?.focus();
     } });
+    const keep = h('input', { type: 'checkbox', checked: !!t.local, onchange: () => {
+      for (const x of state.todo) if (x.id === t.id || x.parent === t.id) { if (keep.checked) x.local = true; else delete x.local; }
+      save(); syncPanels(el); el.redraw(true); list.querySelector(`[data-id="${t.id}"] .keep input`)?.focus();
+    } });
     const box = h('div', { class: 'taskmore', onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); expanded = null; el.redraw(true); list.querySelector(`[data-id="${t.id}"] .more`)?.focus(); } } },
-      notes, h('label', {}, h('span', {}, 'Due date'), due), h('label', {}, h('span', {}, 'Remind me'), mode), when, allow, sub);
+      notes, h('label', {}, h('span', {}, 'Due date'), due), h('label', {}, h('span', {}, 'Remind me'), mode), when, allow, !t.parent && tasksLink?.on && h('label', { class: 'keep' }, keep, 'Only in this browser, not in Google Tasks'), sub);
     return box;
   };
   const edit = (button, id) => {
@@ -659,7 +681,28 @@ function todoPanel(head) {
     addEventListener('pointercancel', () => drop(false), on); addEventListener('blur', () => drop(false), on);
     frame = requestAnimationFrame(place);
   };
-  const el = h('section', { class: 'panel' }, head, h('form', { onsubmit: (e) => { e.preventDefault(); const text = oneLine(input.value); if (!text) return; state.todo.push(newTask(text)); input.value = ''; change(); } }, input), list, foot);
+  const at = h('input', { type: 'datetime-local', 'aria-label': 'Remind me at' });
+  const only = h('input', { type: 'checkbox' });
+  const onlyRow = h('label', { class: 'keep' }, only, 'Only in this browser, not in Google Tasks');
+  const quick = h('div', { class: 'quick', hidden: true }, at, onlyRow, h('button', { class: 'btn main' }, 'Add reminder'));
+  const bell = h('button', { type: 'button', class: 'x bell', title: 'Add with a reminder', 'aria-label': 'Add with a reminder', 'aria-pressed': 'false', onclick: () => {
+    quick.hidden = !quick.hidden; bell.setAttribute('aria-pressed', String(!quick.hidden));
+    if (quick.hidden) return;
+    at.value = nextHour(); onlyRow.hidden = !tasksLink?.on; input.focus();
+    allowNotify(); // straight from the click, so the browser may ask
+  } }, svg(UI.bell));
+  const add = () => {
+    const text = oneLine(input.value); if (!text) return input.focus();
+    const task = newTask(text);
+    if (!quick.hidden) {
+      if (!at.value || new Date(at.value).getTime() <= Date.now()) { toast('Pick a time that is still to come.'); return at.focus(); }
+      task.remind = at.value;
+      if (tasksLink?.on && only.checked) task.local = true;
+      quick.hidden = true; bell.setAttribute('aria-pressed', 'false'); only.checked = false;
+    }
+    state.todo.push(task); input.value = ''; change();
+  };
+  const el = h('section', { class: 'panel' }, head, h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); add(); } }, h('div', { class: 'addrow' }, input, bell), quick), list, foot);
   el.redraw = (force) => {
     if (title && document.activeElement !== title) title.value = titleOf('todoTitle');
     const pen = head?.querySelector('.pen'); if (pen) pen.hidden = linked('todoTitle');

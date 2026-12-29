@@ -87,6 +87,8 @@ export function plan(local, remote, base, lastOrder) {
   return { tasks: orderTasks(order.map((id) => result.get(id))), remote: R, add, change, remove };
 }
 
+const shared = (list) => list.filter((t) => !t.local); // the tasks that go to Google
+
 /** Applies what the sync found to the list as it is now, without undoing anything typed meanwhile. */
 function apply(now, seen, synced) {
   const S = new Map(seen.map((t) => [t.id, t])), N = new Map(now.map((t) => [t.id, t])), Y = new Map(synced.map((t) => [t.id, t]));
@@ -96,9 +98,12 @@ function apply(now, seen, synced) {
     return next;
   });
   for (const y of synced) if (!N.has(y.id) && !S.has(y.id)) { const { gid, ...task } = y; out.push(task); }
-  if (now.map((t) => t.id).join() === seen.map((t) => t.id).join()) {
+  // Take Google's order unless the list was rearranged meanwhile. Tasks kept only here stay where they are.
+  if (shared(now).map((t) => t.id).join() === seen.map((t) => t.id).join()) {
     const at = new Map(synced.map((t, i) => [t.id, i]));
-    out.sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+    const sorted = shared(out).sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+    let n = 0;
+    out.forEach((t, i) => { if (!t.local) out[i] = sorted[n++]; });
   }
   return cleanTasks(out);
 }
@@ -111,7 +116,7 @@ async function once() {
   const path = listPath(list.id), remote = (await all(`${path}?showCompleted=true&showHidden=true`)).filter((g) => !g.deleted);
   const stored = (await chrome.storage.local.get('state')).state;
   if (!stored || (await link())?.epoch !== acc.epoch) return !!stored; // replaced meanwhile: start over
-  const seen = sanitize(stored).todo, p = plan(seen, remote, acc.base, acc.order);
+  const seen = shared(sanitize(stored).todo), p = plan(seen, remote, acc.base, acc.order);
   const base = { ...acc.base }, byId = new Map(p.tasks.map((t) => [t.id, t]));
   const note = (t) => { base[t.id] = { gid: t.gid, ...Object.fromEntries(FIELDS.map((f) => [f, t[f]])) }; };
 
