@@ -38,6 +38,7 @@ export const WALLS = { dusk: 'Dusk', sinai: 'Desert', night: 'Night', sea: 'Sea'
 export const COLORS = ['#c2503e', '#b5651d', '#8a7a1f', '#3f7d4e', '#1f7a80', '#2f6db3', '#5a57b8', '#8e4a94', '#4b5563'];
 const APPS = { todo: 'To-do', notes: 'Notes' };
 
+export const SNOOZES = { 5: '5 minutes', 10: '10 minutes', 15: '15 minutes', 30: '30 minutes' };
 export const uid = () => crypto.randomUUID();
 const link = (name, url) => ({ id: uid(), type: 'link', name, url, icon: null, color: null, text: null });
 
@@ -66,13 +67,13 @@ export const DEFAULT_SETTINGS = {
   labelColor: '#ffffff', labelSize: 13, pageAnim: 'slide', openAnim: 'rise', animSpeed: 320,
   clockColor: '#ffffff', clockSize: 96, clockFont: 'modern', clockWeight: 300, seconds: false,
   dateColor: '#ffffff', dateSize: 17, dateFont: 'modern', dateStyle: 'long',
-  notifyDue: true, remindTime: '09:00', remindSound: 'chime', remindVolume: 80, remindRepeat: false, sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
+  notifyDue: true, remindTime: '09:00', remindSound: 'chime', remindVolume: 80, remindRepeat: false, snooze: '10', sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
 };
 export const OPENINGS = { rise: 'Rise up', drop: 'Drop down', pop: 'Pop in', gather: 'Gather from the edges', fade: 'Fade in', none: 'None' };
 export const SIDES = { left: 'Left side', right: 'Right side', off: 'Hidden' };
 export const RANGES = { cols: [3, 12], rows: [1, 8], icon: [48, 104], round: [0, 50], dim: [0, 70], blur: [0, 40],
   labelSize: [10, 22], animSpeed: [120, 1200], clockSize: [32, 220], clockWeight: [200, 800], dateSize: [11, 48], leftWidth: [220, 640], rightWidth: [220, 640], volume: [0, 100], remindVolume: [0, 100] };
-const CHOICES = { remindSound: REMINDER_SOUNDS, engine: ENGINES, pageAnim: ANIMATIONS, openAnim: OPENINGS, clockFont: FONTS, dateFont: FONTS, dateStyle: DATES, todoSide: SIDES, notesSide: SIDES, sidebarTop: { todo: 'Tasks', notes: 'Notes' } };
+const CHOICES = { snooze: SNOOZES, remindSound: REMINDER_SOUNDS, engine: ENGINES, pageAnim: ANIMATIONS, openAnim: OPENINGS, clockFont: FONTS, dateFont: FONTS, dateStyle: DATES, todoSide: SIDES, notesSide: SIDES, sidebarTop: { todo: 'Tasks', notes: 'Notes' } };
 const HEX = /^#[0-9a-f]{6}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d\d-\d\d$/, MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;

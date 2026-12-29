@@ -1,5 +1,5 @@
 import { sync, link } from './tasksync.js';
-import { remind, hush } from './remind.js';
+import { remind, hush, snooze } from './remind.js';
 
 // Clicking the toolbar button opens a new tab.
 chrome.action.onClicked.addListener(() => chrome.tabs.create({}));
@@ -41,6 +41,11 @@ function onClicks() {
   if (listening || !chrome.notifications) return;
   listening = true;
   chrome.notifications.onClosed.addListener(() => hush());
+  chrome.notifications.onButtonClicked.addListener((id, button) => {
+    const task = /^task:(.*):\d+$/.exec(id)?.[1];
+    hush(); chrome.notifications.clear(id);
+    if (task) snooze(task, button);
+  });
   chrome.notifications.onClicked.addListener((id) => { hush(); chrome.notifications.clear(id); chrome.tabs.create({ url: chrome.runtime.getURL('newtab.html#tasks') }); });
 }
 onClicks();

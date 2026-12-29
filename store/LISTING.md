@@ -30,7 +30,7 @@ Replaces the new tab page with a customizable start page showing the user's shor
 ## Permission reasons
 - **storage:** saves the user's shortcuts, settings, tasks and notes in the browser.
 - **search:** sends searches to the user's default search engine through the Chrome Search API.
-- **identity:** opens Google sign-in when the user chooses to back up to their own Google Drive or to sync tasks with Google Tasks.
+- **identity:** opens Google sign-in when the user chooses to back up to their own Google Drive or to sync their to-do list with Google Tasks.
 - **alarms:** shows task reminders at the chosen time and, if Google Tasks is connected, checks for changes every few minutes.
 - **notifications (optional):** requested only when the user wants task reminders.
 - **offscreen:** plays the reminder sound the user chose, which the background worker can't do itself.

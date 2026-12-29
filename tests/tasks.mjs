@@ -143,6 +143,15 @@ let made = await ringOnce('r3', { remindSound: 'bell' });
 ok('the notification stays until dismissed, without a second sound', made.requireInteraction === true && made.silent === true, JSON.stringify(made));
 made = await ringOnce('r4', { remindSound: 'system' });
 ok('the computer’s sound can be chosen instead', made.silent === false);
+ok('the notification has two snooze buttons', JSON.stringify(made.buttons) === JSON.stringify([{ title: 'Snooze 10 min' }, { title: 'Snooze 1 hour' }]), JSON.stringify(made.buttons));
+const press = (id, button) => worker.evaluate(async ([id, button]) => { const key = Object.keys(await chrome.notifications.getAll()).find((k) => k.startsWith(`task:${id}:`)); chrome.notifications.onButtonClicked.dispatch(key, button); }, [id, button]);
+const remindOf = (id) => state().then((s) => new Date(s.todo.find((t) => t.id === id).remind).getTime() - Date.now());
+await press('r3', 0);
+ok('snooze moves the reminder 10 minutes on', await until(async () => { const d = await remindOf('r3'); return d > 9.9 * 60e3 && d <= 11 * 60e3; }), String(await remindOf('r3')));
+ok('and closes the notification', await until(async () => !(await shown()).some((k) => k.startsWith('task:r3:'))));
+ok('with an alarm set to ring again', await until(() => worker.evaluate(() => chrome.alarms.get('remind').then((a) => !!a))));
+await press('r4', 1);
+ok('or 1 hour', await until(async () => { const d = await remindOf('r4'); return d > 59.9 * 60e3 && d <= 61 * 60e3; }), String(await remindOf('r4')));
 ok('something long overdue does not', !(await shown()).some((k) => k.startsWith('task:r2:')));
 
 // a quick reminder, kept out of Google

@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.17.0', items: [['Snooze', 'Reminder notifications now have snooze buttons. Choose how long the short one waits in Settings, under Tasks and notes.']] },
   { version: '2.16.0', items: [
     ['Reminders that wait for you', 'A reminder stays on screen until you dismiss it. Choose its sound in Settings, under Tasks and notes.'],
     ['An arrow for details', 'The arrow beside a task slides its details down and up.'],

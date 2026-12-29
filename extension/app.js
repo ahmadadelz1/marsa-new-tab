@@ -12,7 +12,7 @@ import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
 import * as tasks from './tasksync.js';
 import { chime, isOwn, REMINDER_SOUNDS } from './chime.js';
-import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, SNOOZES, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
@@ -975,7 +975,7 @@ function openSettings() {
   soundPick.querySelector('select').addEventListener('change', () => { fit(); hear(); });
   loudness.querySelector('input').addEventListener('change', hear);
   fit();
-  const reminderSound = [soundPick, loudness, again, play];
+  const reminderSound = [soundPick, loudness, again, play, pick('snooze', 'Snooze button waits', SNOOZES)];
   const drawTasks = () => {
     mayNotify().then((ok) => { allowBox.hidden = ok; });
     if (!chrome.identity) return gtasks.replaceChildren(h('p', { class: 'note' }, 'Not available in this browser.'));

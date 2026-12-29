@@ -28,10 +28,22 @@ export async function remind() {
     if (at > now + 500) { next = Math.min(next, at); continue; }
     if (reminded[t.id] === at || now - at > LATE) { done[t.id] = at; continue; }
     if (!chrome.notifications) continue; // not allowed yet: try again once it is
-    await chrome.notifications.create(`task:${t.id}:${at}`, { type: 'basic', iconUrl: 'icons/128.png', requireInteraction: true, silent: s.settings.remindSound !== 'system', title: t.text || 'Task', message: t.notes.slice(0, 200) || (t.due ? `Due ${new Date(t.due + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}` : 'Reminder') });
+    await chrome.notifications.create(`task:${t.id}:${at}`, { type: 'basic', iconUrl: 'icons/128.png', requireInteraction: true, buttons: [{ title: `Snooze ${s.settings.snooze} min` }, { title: 'Snooze 1 hour' }], silent: s.settings.remindSound !== 'system', title: t.text || 'Task', message: t.notes.slice(0, 200) || (t.due ? `Due ${new Date(t.due + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}` : 'Reminder') });
     done[t.id] = at; fresh = true;
   }
   if (fresh) await ring(s.settings).catch(() => {}); // the notification is there even if the sound fails
   if (JSON.stringify(done) !== JSON.stringify(reminded)) await chrome.storage.local.set({ reminded: done });
   if (next < Infinity) await chrome.alarms.create('remind', { when: next }); else await chrome.alarms.clear('remind');
+}
+
+/** Moves a task's reminder to a later time, from the buttons on its notification. It stays in this browser. */
+export async function snooze(id, button) {
+  const { state } = await chrome.storage.local.get('state');
+  const task = state?.todo.find((t) => t.id === id);
+  if (!task || task.done) return;
+  const minutes = button === 1 ? 60 : +sanitize(state).settings.snooze;
+  const at = new Date(Math.ceil((Date.now() + minutes * 60e3) / 60e3) * 60e3); // a whole minute, never early
+  const two = (n) => String(n).padStart(2, '0');
+  task.remind = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+  await chrome.storage.local.set({ state: { ...state, _w: 'snooze' }, changedAt: Date.now() });
 }
