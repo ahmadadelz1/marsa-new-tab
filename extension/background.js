@@ -1,3 +1,6 @@
+import { sync, link } from './tasksync.js';
+import { remind } from './remind.js';
+
 // Clicking the toolbar button opens a new tab.
 chrome.action.onClicked.addListener(() => chrome.tabs.create({}));
 
@@ -8,3 +11,38 @@ chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.set({ restart: { version: restart.version, at: restart.at } });
   if (Date.now() - restart.at < 60e3) for (const id of restart.tabs) chrome.tabs.update(id, { url: 'chrome://newtab/' }).catch(() => {});
 });
+
+/* ---------- Google Tasks sync and reminders ---------- */
+/** Keeps a slow check running while Google Tasks is connected. */
+async function schedule() {
+  if ((await link())?.on) { if (!await chrome.alarms.get('tasks')) await chrome.alarms.create('tasks', { periodInMinutes: 5 }); }
+  else await chrome.alarms.clear('tasks');
+}
+let timer;
+const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 1500); };
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area !== 'local') return;
+  if (c.gtasks && !c.gtasks.oldValue?.on !== !c.gtasks.newValue?.on) schedule();
+  if (!c.state) return;
+  const { oldValue, newValue } = c.state;
+  if (JSON.stringify(oldValue?.todo) !== JSON.stringify(newValue?.todo)) { if (newValue?._w !== 'sync') soon(); remind(); }
+  else if (oldValue?.settings?.notifyDue !== newValue?.settings?.notifyDue || oldValue?.settings?.remindTime !== newValue?.settings?.remindTime) remind();
+});
+chrome.alarms.onAlarm.addListener((a) => (a.name === 'tasks' ? sync() : remind()));
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (sender.id !== chrome.runtime.id || message?.type !== 'tasks-sync') return false;
+  sync().then(() => reply(true));
+  return true;
+});
+
+/** The notifications permission is only asked for when a reminder is first set, so listen once it exists. */
+let listening = false;
+function onClicks() {
+  if (listening || !chrome.notifications) return;
+  listening = true;
+  chrome.notifications.onClicked.addListener((id) => { chrome.notifications.clear(id); chrome.tabs.create({ url: chrome.runtime.getURL('newtab.html#tasks') }); });
+}
+onClicks();
+chrome.permissions.onAdded.addListener(() => { onClicks(); remind(); });
+chrome.runtime.onStartup.addListener(() => { schedule(); remind(); sync(); });
+chrome.runtime.onInstalled.addListener(() => { schedule(); remind(); });

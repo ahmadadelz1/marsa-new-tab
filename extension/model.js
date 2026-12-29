@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS = {
   labelColor: '#ffffff', labelSize: 13, pageAnim: 'slide', openAnim: 'rise', animSpeed: 320,
   clockColor: '#ffffff', clockSize: 96, clockFont: 'modern', clockWeight: 300, seconds: false,
   dateColor: '#ffffff', dateSize: 17, dateFont: 'modern', dateStyle: 'long',
-  sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
+  notifyDue: true, remindTime: '09:00', sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
 };
 export const OPENINGS = { rise: 'Rise up', drop: 'Drop down', pop: 'Pop in', gather: 'Gather from the edges', fade: 'Fade in', none: 'None' };
 export const SIDES = { left: 'Left side', right: 'Right side', off: 'Hidden' };
@@ -72,6 +72,8 @@ export const RANGES = { cols: [3, 12], rows: [1, 8], icon: [48, 104], round: [0,
   labelSize: [10, 22], animSpeed: [120, 1200], clockSize: [32, 220], clockWeight: [200, 800], dateSize: [11, 48], leftWidth: [220, 640], rightWidth: [220, 640], volume: [0, 100] };
 const CHOICES = { engine: ENGINES, pageAnim: ANIMATIONS, openAnim: OPENINGS, clockFont: FONTS, dateFont: FONTS, dateStyle: DATES, todoSide: SIDES, notesSide: SIDES, sidebarTop: { todo: 'Tasks', notes: 'Notes' } };
 const HEX = /^#[0-9a-f]{6}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY = /^\d{4}-\d\d-\d\d$/, MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
 
 export function defaults() {
   return {
@@ -118,6 +120,7 @@ export function sanitize(raw) {
     else if (RANGES[k]) { if (Number.isFinite(v)) s.settings[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], Math.round(v))); }
     else if (CHOICES[k]) { if (typeof v === 'string' && Object.hasOwn(CHOICES[k], v)) s.settings[k] = v; }
     else if (k.endsWith('Color') && HEX.test(v)) s.settings[k] = v;
+    else if (k === 'remindTime' && TIME.test(v)) s.settings[k] = v;
   }
   const w = raw?.weather;
   if (w && str(w.name, 80).trim() && Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180) s.weather = { name: str(w.name, 80).trim(), lat: Number(w.lat), lon: Number(w.lon) };
@@ -127,7 +130,7 @@ export function sanitize(raw) {
   const many = Array.isArray(rs.engines) ? rs.engines.filter((e) => typeof e === 'string' && Object.hasOwn(ENGINES, e) && e !== s.settings.engine) : [];
   s.settings.engines = [s.settings.engine, ...new Set(many)];
   if (rs.wall === 'custom' || Object.hasOwn(WALLS, rs.wall)) s.settings.wall = rs.wall;
-  if (Array.isArray(raw?.todo)) s.todo = raw.todo.slice(0, 1000).filter((t) => t && typeof t.text === 'string').map((t) => ({ id: uid(), text: str(t.text, 500), done: !!t.done }));
+  if (Array.isArray(raw?.todo)) s.todo = cleanTasks(raw.todo);
   const seen = new Set();
   const item = (i, inFolder) => {
     if (!i || typeof i !== 'object') return null;
@@ -199,4 +202,29 @@ export function move(s, id, target) {
   }
   tidy(s);
   return true;
+}
+
+/* ---------- tasks ---------- */
+/** Keeps each subtask right after its parent. Google Tasks has one level of subtasks, and so does this. */
+export function orderTasks(list) {
+  const tops = new Set(list.filter((t) => !t.parent || !list.some((p) => p.id === t.parent && !p.parent)).map((t) => t.id));
+  for (const t of list) if (tops.has(t.id)) t.parent = null;
+  return list.filter((t) => !t.parent).flatMap((p) => [p, ...list.filter((c) => c.parent === p.id)]);
+}
+export function cleanTasks(list) {
+  const seen = new Set();
+  return orderTasks(list.slice(0, 1000).filter((t) => t && typeof t.text === 'string').map((t) => {
+    let id = str(t.id, 64);
+    if (!id || seen.has(id)) id = uid();
+    seen.add(id);
+    return { id, text: str(t.text, 1024), done: !!t.done, notes: str(t.notes, 8192), due: DAY.test(t.due) ? t.due : null,
+      remind: t.remind === 'none' || MOMENT.test(t.remind) ? t.remind : null, parent: str(t.parent, 64) || null };
+  }));
+}
+/** When to notify about a task, as a time in milliseconds, or null. Local time throughout. */
+export function reminderAt(task, settings) {
+  if (task.done || task.remind === 'none') return null;
+  const when = task.remind ?? (task.due && settings.notifyDue ? `${task.due}T${settings.remindTime}` : null);
+  const at = when ? new Date(when).getTime() : NaN;
+  return Number.isFinite(at) ? at : null;
 }

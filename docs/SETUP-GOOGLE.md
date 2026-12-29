@@ -13,3 +13,7 @@ Google requires every app to be registered by its owner. It is free and takes ab
 
    That address belongs to the copy you load from a folder. The Web Store gives its copy a different ID. Add a second line for it: `https://<store item ID>.chromiumapp.org/`
 7. Copy the **Client ID**, which ends in `.apps.googleusercontent.com`, into `extension/config.js`. It is not a secret. Never share the **client secret**; the extension doesn't need it.
+
+## Google Tasks
+
+Enable the **Google Tasks API** in the same project and add the scope `https://www.googleapis.com/auth/tasks` under Data access. The same client ID is used.

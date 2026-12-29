@@ -1,6 +1,7 @@
 // Google sign-in backup. Uses the drive.file permission: the extension can see only the files it
 // created itself, never the rest of your Drive. Requests go straight from this browser to Google.
 import { GOOGLE_CLIENT_ID } from './config.js';
+import { token as auth } from './auth.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -10,21 +11,7 @@ export const available = () => !!GOOGLE_CLIENT_ID;
 export const account = async () => (await chrome.storage.local.get('google')).google ?? null; // { email, device, folder }
 const setAccount = (google) => chrome.storage.local.set({ google });
 
-/** Gets an access token. It lives in memory-only session storage and lasts about an hour. */
-async function token(interactive, email) {
-  const { gtoken } = await chrome.storage.session.get('gtoken');
-  if (gtoken && gtoken.until > Date.now() + 60000 && !(interactive && !email)) return gtoken.value;
-  const state = crypto.randomUUID();
-  const q = new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, response_type: 'token', redirect_uri: chrome.identity.getRedirectURL(), scope: SCOPE, state });
-  if (email) q.set('login_hint', email);
-  if (!interactive) q.set('prompt', 'none'); else if (!email) q.set('prompt', 'select_account');
-  const back = await chrome.identity.launchWebAuthFlow({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q, interactive });
-  const r = new URLSearchParams(new URL(back).hash.slice(1));
-  if (r.get('state') !== state || !r.get('access_token')) throw new Error('signin');
-  if (!(r.get('scope') ?? '').split(' ').includes(SCOPE)) throw new Error('scope');
-  await chrome.storage.session.set({ gtoken: { value: r.get('access_token'), until: Date.now() + (+r.get('expires_in') || 3000) * 1000 } });
-  return r.get('access_token');
-}
+const token = (interactive, email) => auth({ key: 'gtoken', scopes: [SCOPE], interactive, email });
 
 async function call(url, opt = {}, interactive = false, retry = true) {
   const acc = await account();
@@ -45,7 +32,8 @@ export async function signIn() {
 }
 export async function signOut() {
   const { gtoken } = await chrome.storage.session.get('gtoken');
-  if (gtoken) fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: gtoken.value }) }).catch(() => {});
+  // Revoking would also disconnect Google Tasks, so only do it when Tasks is not connected.
+  if (gtoken && !(await chrome.storage.local.get('gtasks')).gtasks?.on) fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: gtoken.value }) }).catch(() => {});
   await chrome.storage.session.remove('gtoken');
   await chrome.storage.local.remove(['google', 'googleAt']);
 }

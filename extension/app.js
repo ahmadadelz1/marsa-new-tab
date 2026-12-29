@@ -10,12 +10,14 @@ import { playIntro } from './intro.js';
 import { startTour } from './tour.js';
 import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
-import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import * as tasks from './tasksync.js';
+import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
 const TAB = uid();
+let tasksLink = null; // set while the to-do list is connected to Google Tasks
 let state, wallpaper = null, page = 0, drag = null, suppressClick = false;
 
 /* ---------- small helpers ---------- */
@@ -48,6 +50,7 @@ const UI = {
   check: 'M9.5 16.2 5.3 12l-1.800 1.800 6 6 11-11L18.700 7z',
   globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.100V8H7.200A12 12 0 0 1 11 4.100ZM13 4.100A12 12 0 0 1 16.800 8H13ZM5 10h6v4H4.300a8 8 0 0 1 0-4Zm8 0h6.700a8 8 0 0 1 0 4H13Zm-5.800 6H11v3.900A12 12 0 0 1 7.200 16ZM13 16h3.800a12 12 0 0 1-3.800 3.900Z',
   grip: 'M8 5h3v3H8Zm5 0h3v3h-3ZM8 10.500h3v3H8Zm5 0h3v3h-3ZM8 16h3v3H8Zm5 0h3v3h-3Z',
+  more: 'M5 10.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Zm7 0a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Zm7 0a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Z',
   pen: 'M4 16.500V20h3.500L18.100 9.400l-3.500-3.500ZM20.700 6.800a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0l-1.500 1.500 3.500 3.500Z',
   notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
 };
@@ -520,8 +523,10 @@ function editLink(id) {
 const panels = new Set();
 function syncPanels(except) { for (const p of panels) { if (!p.isConnected) panels.delete(p); else if (p !== except) p.redraw(); } }
 /** The name of the task list or the notes, and the pen button that lets it be changed. */
+const linked = (key) => key === 'todoTitle' && !!tasksLink?.on;
+const titleOf = (key) => (linked(key) ? '⚓📝To-Do' : state[key]);
 function titleInput(key, fallback) {
-  const input = h('input', { type: 'text', class: 'title', dir: 'auto', maxlength: 60, value: state[key], readonly: true, tabindex: '-1', 'aria-label': `${fallback} title`,
+  const input = h('input', { type: 'text', class: 'title', dir: 'auto', maxlength: 60, value: titleOf(key), readonly: true, tabindex: '-1', 'aria-label': `${fallback} title`,
     onkeydown: (e) => {
       if (e.key === 'Enter') input.blur();
       else if (e.key === 'Escape' && !input.readOnly) { e.preventDefault(); e.stopPropagation(); input.value = state[key]; input.blur(); }
@@ -532,33 +537,80 @@ function titleInput(key, fallback) {
       const name = input.value.trim() || fallback; input.value = name;
       if (name !== state[key]) { state[key] = name; save(); syncPanels(); }
     } });
-  const pen = h('button', { type: 'button', class: 'x pen', title: 'Rename', 'aria-label': `Rename ${fallback}`, onclick: () => { input.readOnly = false; input.tabIndex = 0; input.focus(); input.select(); } }, svg(UI.pen));
+  const pen = h('button', { type: 'button', class: 'x pen', hidden: linked(key), title: 'Rename', 'aria-label': `Rename ${fallback}`, onclick: () => { input.readOnly = false; input.tabIndex = 0; input.focus(); input.select(); } }, svg(UI.pen));
   return [input, pen];
 }
 /** Enter saves a task; the box itself wraps long text onto new lines, so it never has line breaks of its own. */
 const oneLine = (text) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+const newTask = (text, parent = null) => ({ id: uid(), text, done: false, notes: '', due: null, remind: null, parent });
+const mayNotify = () => chrome.permissions?.contains({ permissions: ['notifications'] }) ?? Promise.resolve(false);
+/** Must be called straight from a click, because the browser shows its own question. */
+const allowNotify = () => chrome.permissions?.request({ permissions: ['notifications'] }).catch(() => false) ?? Promise.resolve(false);
 function todoPanel(head) {
   const title = head?.querySelector('input');
   const list = h('ul', { class: 'todo' }), foot = h('div', { class: 'todofoot' });
+  let expanded = null; // the task whose details are open
   const input = h('textarea', { class: 'newtask', rows: 1, dir: 'auto', maxlength: 500, placeholder: 'Add a task', 'aria-label': 'New task', onkeydown: (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault(); input.form.requestSubmit();
   } });
   const change = () => { save(); el.redraw(); syncPanels(el); };
   let busy = false; // true while a task is being edited or dragged, so the list isn't rebuilt under it
-  const row = (t) => h('li', { class: t.done ? 'done' : '', 'data-id': t.id },
+  const row = (t) => h('li', { class: [t.done && 'done', t.parent && 'sub'].filter(Boolean).join(' '), 'data-id': t.id },
     h('button', { class: 'grab', type: 'button', title: 'Drag to rearrange, or use the up and down arrow keys', 'aria-label': `Move ${t.text}`, onpointerdown: (e) => lift(e), onkeydown: (e) => nudge(e, t.id) }, svg(UI.grip)),
     h('input', { type: 'checkbox', checked: t.done, 'aria-label': `Done: ${t.text}`, onchange: (e) => {
       const task = state.todo.find((x) => x.id === t.id); if (!task) return;
       task.done = e.target.checked;
+      if (task.done) for (const x of state.todo) if (x.parent === task.id) x.done = true;
       const r = e.target.getBoundingClientRect(), all = state.todo.every((x) => x.done), s = state.settings;
       change();
       if (!task.done) return;
       if (s.sound) playSound(all, s.volume);
       if (s.celebrate) { celebrate(r.left + r.width / 2, r.top + r.height / 2, all); if (all) toast('All done. Well done!'); }
     } }),
-    h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text)),
-    h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => { state.todo = state.todo.filter((x) => x.id !== t.id); change(); } }, svg(UI.close)));
+    h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text), dueChip(t)),
+    h('button', { class: 'x more', type: 'button', title: 'Details, due date and reminder', 'aria-label': `Details for ${t.text}`, 'aria-expanded': String(expanded === t.id), onclick: () => { expanded = expanded === t.id ? null : t.id; el.redraw(true); list.querySelector(`[data-id="${t.id}"] .more`)?.focus(); } }, svg(UI.more)),
+    h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => { state.todo = state.todo.filter((x) => x.id !== t.id && x.parent !== t.id); change(); } }, svg(UI.close)),
+    expanded === t.id && details(t));
+  const dueChip = (t) => {
+    const at = reminderAt({ ...t, done: false }, state.settings);
+    const day = (v) => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const time = at !== null ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    const label = [t.due && day(t.due + 'T12:00'), t.remind && t.remind !== 'none' && `⏰ ${t.due === t.remind.slice(0, 10) ? '' : day(at) + ' '}${time}`].filter(Boolean).join(' · ');
+    const late = !t.done && t.due && t.due < new Date().toLocaleDateString('en-CA');
+    return h('small', { class: late ? 'chip late' : 'chip', hidden: !label }, label);
+  };
+  /** The part that opens under a task: details, due date, reminder and subtasks. */
+  const details = (t) => {
+    const task = () => state.todo.find((x) => x.id === t.id);
+    const set = (patch) => { // saved without rebuilding the list, so the field being typed in stays put
+      const now = task(); if (!now) return;
+      Object.assign(now, patch); save(); syncPanels(el);
+      box.parentElement?.querySelector('.chip')?.replaceWith(dueChip(now));
+      offer();
+    };
+    const due = h('input', { type: 'date', value: t.due ?? '', onchange: () => set({ due: due.value || null }) });
+    const mode = h('select', { onchange: () => {
+      when.hidden = mode.value !== 'at';
+      if (mode.value === 'at' && !when.value) when.value = `${task()?.due || new Date().toLocaleDateString('en-CA')}T${state.settings.remindTime}`;
+      set({ remind: mode.value === 'none' ? 'none' : mode.value === 'at' ? when.value : null });
+    } }, ...[['due', state.settings.notifyDue ? `On the due day, ${state.settings.remindTime}` : 'No reminder'], ['at', 'At a date and time'], ...(state.settings.notifyDue ? [['none', 'No reminder']] : [])].map(([v, label]) => h('option', { value: v }, label)));
+    mode.value = t.remind === 'none' && state.settings.notifyDue ? 'none' : t.remind && t.remind !== 'none' ? 'at' : 'due';
+    const when = h('input', { type: 'datetime-local', 'aria-label': 'Reminder date and time', hidden: mode.value !== 'at', value: mode.value === 'at' ? t.remind : '', onchange: () => { if (when.value) set({ remind: when.value }); } });
+    const notes = h('textarea', { class: 'tasknotes', rows: 2, dir: 'auto', maxlength: 8192, value: t.notes ?? '', placeholder: 'Details', 'aria-label': 'Details', onchange: () => set({ notes: notes.value }), onblur: () => { if (task() && notes.value !== task().notes) set({ notes: notes.value }); } });
+    const allow = h('button', { type: 'button', class: 'btn', hidden: true, onclick: async () => { if (await allowNotify()) allow.hidden = true; } }, 'Allow notifications');
+    const offer = () => mayNotify().then((ok) => { const now = task(); allow.hidden = ok || !now || reminderAt(now, state.settings) === null; });
+    offer();
+    const sub = !t.parent && h('textarea', { class: 'subtask', rows: 1, dir: 'auto', maxlength: 500, placeholder: 'Add a subtask', 'aria-label': 'New subtask', onkeydown: (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault(); const text = oneLine(sub.value); if (!text) return;
+      state.todo = orderTasks([...state.todo, newTask(text, t.id)]); save(); syncPanels(el); el.redraw(true);
+      list.querySelector(`[data-id="${t.id}"] .subtask`)?.focus();
+    } });
+    const box = h('div', { class: 'taskmore', onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); expanded = null; el.redraw(true); list.querySelector(`[data-id="${t.id}"] .more`)?.focus(); } } },
+      notes, h('label', {}, h('span', {}, 'Due date'), due), h('label', {}, h('span', {}, 'Remind me'), mode), when, allow, sub);
+    return box;
+  };
   const edit = (button, id) => {
     const task = state.todo.find((x) => x.id === id); if (!task || busy) return;
     busy = true;
@@ -577,14 +629,15 @@ function todoPanel(head) {
   const reorder = (ids) => { // ignored if the list changed in another tab meanwhile
     const by = new Map(state.todo.map((x) => [x.id, x]));
     if (ids.length !== by.size || !ids.every((i) => by.has(i)) || ids.every((i, n) => state.todo[n].id === i)) return el.redraw();
-    state.todo = ids.map((i) => by.get(i)); change();
+    state.todo = orderTasks(ids.map((i) => by.get(i))); change(); // a subtask stays with its own task
   };
   const nudge = (e, id) => {
     const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!step) return;
     e.preventDefault(); e.stopPropagation();
-    const ids = state.todo.map((x) => x.id), from = ids.indexOf(id), to = from + step;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    ids.splice(to, 0, ids.splice(from, 1)[0]); reorder(ids);
+    const ids = state.todo.map((x) => x.id), task = state.todo.find((x) => x.id === id); if (!task) return;
+    const peers = state.todo.filter((x) => (x.parent ?? null) === (task.parent ?? null)).map((x) => x.id), other = peers[peers.indexOf(id) + step];
+    if (!other) return;
+    const a = ids.indexOf(id), b = ids.indexOf(other); [ids[a], ids[b]] = [ids[b], ids[a]]; reorder(ids);
     list.querySelector(`[data-id="${id}"] .grab`)?.focus();
   };
   const lift = (e) => {
@@ -606,10 +659,12 @@ function todoPanel(head) {
     addEventListener('pointercancel', () => drop(false), on); addEventListener('blur', () => drop(false), on);
     frame = requestAnimationFrame(place);
   };
-  const el = h('section', { class: 'panel' }, head, h('form', { onsubmit: (e) => { e.preventDefault(); const text = oneLine(input.value); if (!text) return; state.todo.push({ id: uid(), text, done: false }); input.value = ''; change(); } }, input), list, foot);
-  el.redraw = () => {
-    if (title && document.activeElement !== title) title.value = state.todoTitle;
-    if (!busy) list.replaceChildren(...state.todo.map(row));
+  const el = h('section', { class: 'panel' }, head, h('form', { onsubmit: (e) => { e.preventDefault(); const text = oneLine(input.value); if (!text) return; state.todo.push(newTask(text)); input.value = ''; change(); } }, input), list, foot);
+  el.redraw = (force) => {
+    if (title && document.activeElement !== title) title.value = titleOf('todoTitle');
+    const pen = head?.querySelector('.pen'); if (pen) pen.hidden = linked('todoTitle');
+    // Not rebuilt under someone who is typing in a task's details.
+    if (!busy && (force === true || !list.querySelector('.taskmore')?.contains(document.activeElement))) list.replaceChildren(...state.todo.map(row));
     const done = state.todo.filter((t) => t.done).length;
     foot.replaceChildren(h('span', {}, state.todo.length ? `${done} of ${state.todo.length} done` : 'Nothing to do yet.'),
       ...(done ? [h('button', { type: 'button', onclick: () => { const before = state.todo; state.todo = before.filter((t) => !t.done); change(); toast('Finished tasks cleared.', 'Undo', () => { state.todo = before; change(); }); } }, 'Clear finished')] : []));
@@ -844,6 +899,29 @@ function openSettings() {
       : 'Backs up your shortcuts, folders, settings, to-do list and notes to your own Google Drive after every change. The extension can only see the files it creates there.'));
   };
   drawSites(); drawBackup(); drawGoogle();
+  const remindAt = h('label', { class: 'field' }, h('span', {}, 'Time for due-day notifications'), h('input', { type: 'time', value: state.settings.remindTime, onchange: (e) => { if (e.target.value) { state.settings.remindTime = e.target.value; commit(); } } }));
+  const allowBox = h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { if (await allowNotify()) drawTasks(); } }, 'Allow notifications'));
+  const gtasks = h('div', {});
+  const drawTasks = () => {
+    mayNotify().then((ok) => { allowBox.hidden = ok; });
+    if (!chrome.identity) return gtasks.replaceChildren(h('p', { class: 'note' }, 'Not available in this browser.'));
+    const on = tasksLink?.on;
+    const connect = async (button) => {
+      const asked = allowNotify(); // first, while the click still counts
+      button.disabled = true;
+      try { await tasks.connect(tasksLink?.email ?? (await google.account())?.email); await asked; await chrome.runtime.sendMessage({ type: 'tasks-sync' }); }
+      catch (e) { toast(e.message === 'scope' ? 'Tick the Google Tasks box when signing in.' : 'Google sign-in did not finish.'); }
+      button.disabled = false; drawTasks();
+    };
+    const problem = { signin: 'Google needs you to sign in again.', refused: 'Google refused the request. Reconnect and tick the Google Tasks box.', offline: 'Google could not be reached. It will try again.' }[tasksLink?.error];
+    gtasks.replaceChildren(
+      h('p', { class: 'note' }, !on ? `Optional. Keeps this to-do list and a Google Tasks list called “${tasks.LIST_NAME}” the same, both ways. Your other Google lists are left alone.`
+        : `Connected to the list “${tasks.LIST_NAME}”${tasksLink.email ? ` of ${tasksLink.email}` : ''}. ${problem ?? (tasksLink.lastSync ? `Last synced ${when(tasksLink.lastSync)}.` : 'Syncing…')} Google Tasks keeps only the due date, so reminder times stay in this browser.`),
+      h('div', { class: 'row' }, ...(!on ? [h('button', { type: 'button', class: 'btn main', onclick: (e) => connect(e.currentTarget) }, 'Connect Google Tasks')]
+        : [problem && tasksLink.error !== 'offline' ? h('button', { type: 'button', class: 'btn main', onclick: (e) => connect(e.currentTarget) }, 'Reconnect')
+            : h('button', { type: 'button', class: 'btn', onclick: () => chrome.runtime.sendMessage({ type: 'tasks-sync' }) }, 'Sync now'),
+          h('button', { type: 'button', class: 'btn', onclick: () => tasks.disconnect() }, 'Disconnect')])));
+  };
   const d = dialog('side', 'Settings',
     group('Wallpaper', true, walls,
       h('button', { class: 'btn', onclick: () => pickFile('image/*', async (f) => {
@@ -861,7 +939,7 @@ function openSettings() {
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
     group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
     group('Tasks and notes', false, (() => { const row = toggle('sidebar', 'Show beside the page'); row.querySelector('input').addEventListener('change', () => { Object.assign(s(), { todoClosed: false, notesClosed: false }); commit(); }); return row; })(), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
-      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
+      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), h('h3', {}, 'Reminders'), toggle('notifyDue', 'Notify me on a task’s due day'), remindAt, allowBox, h('h3', {}, 'Google Tasks'), gtasks, h('h3', {}, 'Finishing tasks'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
       (() => { const row = range('volume', 'Sound volume', 0, 100, 5); row.querySelector('input').addEventListener('change', () => playSound(false, s().volume)); return row; })()),
     group('Site names and icons', false, sites),
     group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,
@@ -871,7 +949,8 @@ function openSettings() {
       h('p', { class: 'note' }, 'Your setup is stored in this browser. Save a backup before you remove the extension.')),
     group('Help', false, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { d.close(); startTour(h); } }, 'Take the tour'), h('button', { type: 'button', class: 'btn', onclick: () => showNews() }, 'What’s new')),
       h('p', { class: 'note' }, `Marsa New Tab ${chrome.runtime.getManifest().version}`)));
-  d.redraw = () => { drawWalls(); drawBackup(); drawGoogle(); };
+  d.drawTasks = drawTasks; drawTasks();
+  d.redraw = () => { drawWalls(); drawBackup(); drawGoogle(); drawTasks(); };
 }
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 async function findMissing() {
@@ -997,7 +1076,7 @@ async function importBackup(file) {
   if (!['marsa-new-tab', 'safe-infinity-new-tab'].includes(data?.app) || // the second is this extension's earlier name
      !Array.isArray(data.state?.pages)) { toast('That is not a backup file from Marsa New Tab or Infinity.'); return; }
   const before = state, beforeWall = wallpaper;
-  const put = async (st, w) => { state = st; wallpaper = w; page = 0; syncPanels(); await (w ? chrome.storage.local.set({ wallpaper: w }) : chrome.storage.local.remove('wallpaper')); commit(); };
+  const put = async (st, w) => { await tasks.reset(); state = st; wallpaper = w; page = 0; syncPanels(); await (w ? chrome.storage.local.set({ wallpaper: w }) : chrome.storage.local.remove('wallpaper')); commit(); };
   document.querySelector('dialog.side')?.close();
   const w = typeof data.wallpaper === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data.wallpaper) ? data.wallpaper : null;
   await put(sanitize(data.state), w);
@@ -1079,6 +1158,11 @@ addEventListener('resize', () => state && !drag && render());
 /* ---------- start ---------- */
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local' || !state) return;
+  if (c.gtasks) {
+    tasksLink = c.gtasks.newValue ?? null;
+    document.querySelector('dialog.side')?.drawTasks?.();
+    if (!!c.gtasks.oldValue?.on !== !!tasksLink?.on) syncPanels();
+  }
   if (c.wallpaper) wallpaper = c.wallpaper.newValue ?? null;
   if (c.state?.newValue && c.state.newValue._w !== TAB) { endDrag(false); state = sanitize(c.state.newValue); }
   else if (!c.wallpaper) return;
@@ -1089,11 +1173,17 @@ if (await restartIfNewer()) await new Promise(() => {}); // this page is replace
 const stored = await chrome.storage.local.get(['state', 'wallpaper']);
 wallpaper = stored.wallpaper ?? null;
 state = stored.state ? sanitize(stored.state) : defaults();
+tasksLink = await tasks.link();
 if (!stored.state) save();
 render();
 $('home').hidden = false;
 playIntro(state.settings.openAnim);
 setInterval(tick, 1000);
+// A notification about a task opens this page with the list showing.
+if (location.hash === '#tasks') { history.replaceState(null, '', location.pathname); if (!state.settings.sidebar) openTodo(); }
+// Google Tasks is checked when a page opens or comes back into view, and once a minute while it is showing.
+const askSync = () => { if (tasksLink?.on && !document.hidden) chrome.runtime.sendMessage({ type: 'tasks-sync' }).catch(() => {}); };
+askSync(); setInterval(askSync, 60e3); addEventListener('visibilitychange', askSync);
 if (!stored.state) startTour(h);
 justUpdated().then((from) => {
   if (!from) return;

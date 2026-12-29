@@ -1,5 +1,9 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.14.0', items: [
+    ['Google Tasks', 'Optional. Keep your to-do list and a “⚓New Tab Tasks” list in Google Tasks the same. Connect it in Settings, under Tasks and notes.'],
+    ['Due dates and reminders', 'Open the ⋯ beside a task to add details, a due date, a reminder time or subtasks.'],
+  ] },
   { version: '2.13.0', items: [['See all you type', 'The task box now grows onto new lines, so long tasks stay in view while you write and edit them.']] },
   { version: '2.12.0', items: [
     ['Names stay put', 'The names of your tasks and notes change only when you click the pen beside the close button.'],

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 27 December 2026
+Last updated: 29 December 2026
 
 Marsa New Tab has no server. The developer receives no data from you, and the extension has no ads, analytics or tracking.
 
@@ -15,6 +15,8 @@ Marsa New Tab has no server. The developer receives no data from you, and the ex
 **Google Drive backup (optional).** If you sign in with Google, the extension saves backup files to your own Google Drive and shows your email address in its settings. It uses the `drive.file` permission, so it can access only the files it created. Your email address and backup details are stored in your browser, and the access token is kept in memory until the browser closes. Backups go directly from your browser to Google. Signing out removes the account details from the browser. You can delete the backup files in Google Drive at any time.
 
 The use of information received from Google APIs will adhere to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) and the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+**Google Tasks sync (optional).** If you connect Google Tasks, the extension copies your to-do list (task names, details, due dates, subtasks and whether they are done) to a list named “⚓New Tab Tasks” in your Google account, and copies changes made there back to your browser. Google's permission for this covers all of your task lists. The extension reads the names of your lists to find its own, and reads and changes tasks only in that list. It also reads your email address to show which account is connected. Reminder times are not sent to Google. Everything goes directly from your browser to Google. Disconnecting stops the syncing and keeps your tasks in both places.
 
 **Folder backup (optional).** If you choose a folder, backup files are written there. The extension touches only the files it named itself.
 

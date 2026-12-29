@@ -20,6 +20,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 - To-do list and notes beside the page: together, on separate sides, or just one of them, at the width you drag them to. Drag either by its title to change sides. Tasks can be edited and rearranged, with confetti and sound when they are done
 - Shortcuts and folders from an Infinity New Tab backup file
 - Backup to a file, to a folder on the computer, or to your own Google Drive
+- Due dates, reminders and subtasks, with optional two-way Google Tasks sync
 - A short tour for new users, and a list of what's new after each update
 
 ## Permissions
@@ -29,6 +30,8 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 | `storage` | Saves your setup in the browser |
 | `search` | Searches with the engine the browser is set to |
 | `identity` | Opens Google sign-in, only if you choose it |
+| `alarms` | Task reminders and the Google Tasks check |
+| `notifications` | Optional, asked for when you want task reminders |
 | All websites (optional) | Asked for only if you use icon detection or a picture link |
 
 See [PRIVACY.md](PRIVACY.md).

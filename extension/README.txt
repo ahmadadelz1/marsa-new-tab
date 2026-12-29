@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.13.0
+MARSA NEW TAB 2.14.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,
@@ -24,6 +24,15 @@ USE
 - Scroll, or press the left and right arrow keys, to change page. Press / to search.
 - Settings has wallpapers, icon size, clock options and backup.
 
+TASKS AND REMINDERS
+The three dots beside a task open its details, due date, reminder and subtasks.
+Notifications arrive while the browser is running. You are asked to allow them once.
+
+GOOGLE TASKS (optional)
+Settings > Tasks and notes > Connect Google Tasks. The list is kept the same as a
+Google Tasks list called "⚓New Tab Tasks", which is created if it isn't there.
+Google Tasks keeps only the due date, so reminder times stay in this browser.
+
 SITE NAMES AND ICONS
 Paste an address in "Add a shortcut" and press "Detect name and icon". The browser
 asks for permission once. After that it happens by itself. Turn it off in Settings.
@@ -45,6 +54,8 @@ There is no server and no tracking, and the extension can't see your browsing. I
 a site only to read its name and icon or a picture you link to, only if you allow it, and
 sends no cookies. If you sign in with Google, backups go straight to your own Drive and
 the extension can see only the files it made there.
+If you connect Google Tasks, Google's permission covers all your task lists, but the
+extension changes only its own list.
 
 CREDITS
 Site icons: Simple Icons (CC0). Logos belong to their owners.
