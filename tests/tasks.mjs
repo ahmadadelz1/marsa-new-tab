@@ -52,7 +52,7 @@ for (const t of ['Milk', 'مهمة طويلة '.repeat(8).trim()]) { await box.f
 const row = (n) => p.locator('.dock .todo li', { has: p.locator(`.text:has-text("${n}")`) });
 
 // details: due date, reminder, subtask
-await row('Milk').locator('.more').click();
+await row('Milk').locator('.more').click(); await p.waitForTimeout(400);
 const more = row('Milk').locator('.taskmore');
 await more.locator('textarea.tasknotes').fill('two litres');
 await more.locator('input[type=date]').fill('2030-05-04');
@@ -65,8 +65,17 @@ ok('subtasks sit under their task', (await names()).startsWith('Milk,>Skimmed,>F
 ok('the next subtask can be typed at once', await p.evaluate(() => document.activeElement.classList.contains('subtask')));
 await p.screenshot({ path: 'shots/v-task.png' });
 ok('nothing in the details is cut off', await more.evaluate((el) => [el, ...el.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= el.closest('.todo').getBoundingClientRect().right + 1)));
-await row('Milk').locator('.more').click();
+await row('Milk').locator('.more').click(); await p.waitForTimeout(400);
 ok('details close', await p.locator('.dock .taskmore').count() === 0);
+
+// the arrow slides details open and shut
+const arrow = row('Milk').locator('.more');
+await arrow.click(); await p.waitForTimeout(400);
+ok('the arrow opens the details and points up', await arrow.getAttribute('aria-expanded') === 'true' && await arrow.locator('svg').evaluate((e) => getComputedStyle(e).transform) !== 'none' && await row('Milk').locator('.taskmore').evaluate((e) => e.offsetHeight > 100));
+await arrow.click(); await p.waitForTimeout(80);
+ok('it slides shut', await p.locator('.dock .taskmore').evaluate((e) => e.offsetHeight > 0 && e.getAnimations().length > 0).catch(() => false));
+await p.waitForTimeout(400);
+ok('and is gone, arrow pointing down', await p.locator('.dock .taskmore').count() === 0 && await arrow.getAttribute('aria-expanded') === 'false');
 
 // connect
 ok('nothing is sent to Google before connecting', g.writes.length === 0);
@@ -125,6 +134,15 @@ await p.evaluate(async (when) => { const { state } = await chrome.storage.local.
   `${soon.getFullYear()}-${two(soon.getMonth() + 1)}-${two(soon.getDate())}T${two(soon.getHours())}:${two(soon.getMinutes())}`);
 const shown = () => p.evaluate(() => chrome.notifications.getAll().then((a) => Object.keys(a)));
 ok('a reminder notifies', await until(async () => (await shown()).some((k) => k.startsWith('task:r1:'))), String(await shown()));
+const note = () => p.evaluate(() => chrome.notifications.getAll().then(() => 0));
+const worker = c.serviceWorkers()[0];
+ok('a sound page plays it', await until(() => c.serviceWorkers()[0].evaluate(() => chrome.offscreen.hasDocument())));
+await worker.evaluate(() => { globalThis.__made = []; const real = chrome.notifications.create.bind(chrome.notifications); chrome.notifications.create = (id, o) => { __made.push(o); return real(id, o); }; });
+const ringOnce = async (id, settings) => { await p.evaluate(async ([id, settings]) => { const { state } = await chrome.storage.local.get('state'); Object.assign(state.settings, settings); const d = new Date(Date.now() - 60e3), two = (x) => String(x).padStart(2, '0'); state.todo.push({ id, text: id, done: false, notes: '', due: null, remind: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`, parent: null }); await chrome.storage.local.set({ state: { ...state, _w: 'test' } }); }, [id, settings]); await until(async () => (await shown()).some((k) => k.startsWith(`task:${id}:`))); return worker.evaluate(() => __made.at(-1)); };
+let made = await ringOnce('r3', { remindSound: 'bell' });
+ok('the notification stays until dismissed, without a second sound', made.requireInteraction === true && made.silent === true, JSON.stringify(made));
+made = await ringOnce('r4', { remindSound: 'system' });
+ok('the computer’s sound can be chosen instead', made.silent === false);
 ok('something long overdue does not', !(await shown()).some((k) => k.startsWith('task:r2:')));
 
 // a quick reminder, kept out of Google
@@ -165,6 +183,19 @@ ok('two deletes in a row are counted', /2 tasks deleted/.test(await p.locator('.
 await p.locator('.toast button', { hasText: 'Undo' }).click();
 ok('and both come back', (await state()).todo.length === count);
 await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true)));
+
+// sound settings
+await p.keyboard.press('Escape'); await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true)));
+const pickSound = p.locator('.opt', { hasText: 'Reminder sound' }).locator('select');
+for (const name of ['chime', 'bell', 'marimba', 'digital']) await pickSound.selectOption(name);
+ok('volume, repeat and play are offered', await p.getByRole('button', { name: 'Play sound' }).isVisible() && await p.locator('.opt', { hasText: 'Repeat until dismissed' }).isVisible());
+await p.getByRole('button', { name: 'Play sound' }).click();
+await p.screenshot({ path: 'shots/v-sound.png' });
+await pickSound.selectOption('none');
+ok('no sound hides them', !await p.getByRole('button', { name: 'Play sound' }).isVisible() && !await p.locator('.opt', { hasText: 'Reminder volume' }).isVisible());
+ok('the choice is saved', (await state()).settings.remindSound === 'none');
+await p.keyboard.press('Escape'); await p.reload(); await p.waitForSelector('.tile'); await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true)));
+ok('and kept after reopening', await pickSound.inputValue() === 'none');
 
 // disconnect keeps the list here and gives the name back
 await p.getByRole('button', { name: 'Disconnect' }).click().catch(async () => { await p.click('#settings'); await p.evaluate(() => document.querySelectorAll('.side details').forEach((d) => (d.open = true))); await p.getByRole('button', { name: 'Disconnect' }).click(); });

@@ -11,6 +11,7 @@ import { startTour } from './tour.js';
 import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
 import * as tasks from './tasksync.js';
+import { chime, isOwn, REMINDER_SOUNDS } from './chime.js';
 import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
@@ -50,7 +51,7 @@ const UI = {
   check: 'M9.5 16.2 5.3 12l-1.800 1.800 6 6 11-11L18.700 7z',
   globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.100V8H7.200A12 12 0 0 1 11 4.100ZM13 4.100A12 12 0 0 1 16.800 8H13ZM5 10h6v4H4.300a8 8 0 0 1 0-4Zm8 0h6.700a8 8 0 0 1 0 4H13Zm-5.800 6H11v3.900A12 12 0 0 1 7.200 16ZM13 16h3.800a12 12 0 0 1-3.800 3.900Z',
   grip: 'M8 5h3v3H8Zm5 0h3v3h-3ZM8 10.500h3v3H8Zm5 0h3v3h-3ZM8 16h3v3H8Zm5 0h3v3h-3Z',
-  more: 'M5 10.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Zm7 0a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Zm7 0a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600Z',
+  chevron: 'M7.400 8.600 12 13.200l4.600-4.600L18 10l-6 6-6-6Z',
   bell: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm7-6V11a7 7 0 0 0-5.500-6.800V3a1.500 1.500 0 0 0-3 0v1.200A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z',
   pen: 'M4 16.500V20h3.500L18.100 9.400l-3.500-3.500ZM20.700 6.800a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0l-1.500 1.500 3.500 3.500Z',
   notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
@@ -574,7 +575,7 @@ function todoPanel(head) {
       if (s.celebrate) { celebrate(r.left + r.width / 2, r.top + r.height / 2, all); if (all) toast('All done. Well done!'); }
     } }),
     h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text), dueChip(t)),
-    h('button', { class: 'x more', type: 'button', title: 'Details, due date and reminder', 'aria-label': `Details for ${t.text}`, 'aria-expanded': String(expanded === t.id), onclick: () => { expanded = expanded === t.id ? null : t.id; el.redraw(true); list.querySelector(`[data-id="${t.id}"] .more`)?.focus(); } }, svg(UI.more)),
+    h('button', { class: 'x more', type: 'button', title: expanded === t.id ? 'Hide details' : 'Details, due date and reminder', 'aria-label': `Details for ${t.text}`, 'aria-expanded': String(expanded === t.id), onclick: () => unfold(expanded === t.id ? null : t.id, t.id) }, svg(UI.chevron)),
     h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => remove(t.id) }, svg(UI.close)),
     expanded === t.id && details(t));
   /** Deletes a task and its subtasks, with a few seconds to take it back. Deletes made in a row are undone together. */
@@ -589,6 +590,24 @@ function todoPanel(head) {
       for (const batch of [...batches].reverse()) for (const { task, at } of batch) if (!list.some((x) => x.id === task.id)) list.splice(at, 0, task);
       state.todo = orderTasks(list); deletedAt = 0; change();
     });
+  };
+  /** Slides a task's details open or shut. `next` is the task to leave open, `id` the one that was pressed. */
+  const unfold = async (next, id) => {
+    const slide = async (box, opening) => {
+      if (!box || lessMotion()) return;
+      const full = { height: `${box.offsetHeight}px`, opacity: 1, paddingTop: '4px', paddingBottom: '6px' }, none = { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' };
+      box.style.overflow = 'hidden';
+      await box.animate(opening ? [none, full] : [full, none], { duration: 240, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: opening ? 'none' : 'forwards' }).finished.catch(() => {});
+      if (opening) box.style.overflow = '';
+    };
+    const turn = (arrow, from, to) => !lessMotion() && arrow?.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }], { duration: 240, easing: 'ease-out' });
+    const open = list.querySelector('.taskmore'), was = expanded;
+    expanded = next;
+    if (open) { turn(open.parentElement.querySelector('.more svg'), 180, 0); await slide(open, false); }
+    el.redraw(true);
+    const row = list.querySelector(`[data-id="${id}"]`);
+    row?.querySelector('.more')?.focus();
+    if (next && next !== was) { turn(row?.querySelector('.more svg'), 0, 180); await slide(row?.querySelector('.taskmore'), true); row?.querySelector('.taskmore')?.scrollIntoView({ block: 'nearest', behavior: lessMotion() ? 'auto' : 'smooth' }); }
   };
   const dueChip = (t) => {
     const at = reminderAt({ ...t, done: false }, state.settings);
@@ -629,7 +648,7 @@ function todoPanel(head) {
       for (const x of state.todo) if (x.id === t.id || x.parent === t.id) { if (keep.checked) x.local = true; else delete x.local; }
       save(); syncPanels(el); el.redraw(true); list.querySelector(`[data-id="${t.id}"] .keep input`)?.focus();
     } });
-    const box = h('div', { class: 'taskmore', onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); expanded = null; el.redraw(true); list.querySelector(`[data-id="${t.id}"] .more`)?.focus(); } } },
+    const box = h('div', { class: 'taskmore', onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); unfold(null, t.id); } } },
       notes, h('label', {}, h('span', {}, 'Due date'), due), h('label', {}, h('span', {}, 'Remind me'), mode), when, allow, !t.parent && tasksLink?.on && h('label', { class: 'keep' }, keep, 'Only in this browser, not in Google Tasks'), sub);
     return box;
   };
@@ -945,6 +964,18 @@ function openSettings() {
   const remindAt = h('label', { class: 'field' }, h('span', {}, 'Time for due-day notifications'), h('input', { type: 'time', value: state.settings.remindTime, onchange: (e) => { if (e.target.value) { state.settings.remindTime = e.target.value; commit(); } } }));
   const allowBox = h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { if (await allowNotify()) drawTasks(); } }, 'Allow notifications'));
   const gtasks = h('div', {});
+  let preview = null;
+  const hear = () => {
+    preview?.close(); preview = null;
+    if (isOwn(s().remindSound) && s().remindVolume) { preview = new AudioContext(); chime(preview, s().remindSound, s().remindVolume); }
+  };
+  const soundPick = pick('remindSound', 'Reminder sound', REMINDER_SOUNDS), loudness = range('remindVolume', 'Reminder volume', 0, 100, 5), again = toggle('remindRepeat', 'Repeat until dismissed');
+  const play = h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: hear }, 'Play sound'));
+  const fit = () => { for (const el of [loudness, again, play]) el.hidden = !isOwn(s().remindSound); };
+  soundPick.querySelector('select').addEventListener('change', () => { fit(); hear(); });
+  loudness.querySelector('input').addEventListener('change', hear);
+  fit();
+  const reminderSound = [soundPick, loudness, again, play];
   const drawTasks = () => {
     mayNotify().then((ok) => { allowBox.hidden = ok; });
     if (!chrome.identity) return gtasks.replaceChildren(h('p', { class: 'note' }, 'Not available in this browser.'));
@@ -982,7 +1013,7 @@ function openSettings() {
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
     group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
     group('Tasks and notes', false, (() => { const row = toggle('sidebar', 'Show beside the page'); row.querySelector('input').addEventListener('change', () => { Object.assign(s(), { todoClosed: false, notesClosed: false }); commit(); }); return row; })(), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
-      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), h('h3', {}, 'Reminders'), toggle('notifyDue', 'Notify me on a task’s due day'), remindAt, allowBox, h('h3', {}, 'Google Tasks'), gtasks, h('h3', {}, 'Finishing tasks'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
+      h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), h('h3', {}, 'Reminders'), toggle('notifyDue', 'Notify me on a task’s due day'), remindAt, ...reminderSound, allowBox, h('h3', {}, 'Google Tasks'), gtasks, h('h3', {}, 'Finishing tasks'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
       (() => { const row = range('volume', 'Sound volume', 0, 100, 5); row.querySelector('input').addEventListener('change', () => playSound(false, s().volume)); return row; })()),
     group('Site names and icons', false, sites),
     group('Backup', false, ...(chrome.identity ? [h('h3', {}, 'Google account'), gbox] : []), h('h3', {}, 'Folder on this computer'), backup,

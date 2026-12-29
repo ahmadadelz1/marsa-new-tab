@@ -33,6 +33,7 @@ Replaces the new tab page with a customizable start page showing the user's shor
 - **identity:** opens Google sign-in when the user chooses to back up to their own Google Drive or to sync tasks with Google Tasks.
 - **alarms:** shows task reminders at the chosen time and, if Google Tasks is connected, checks for changes every few minutes.
 - **notifications (optional):** requested only when the user wants task reminders.
+- **offscreen:** plays the reminder sound the user chose, which the background worker can't do itself.
 - **Optional host access (https and http):** requested only when the user turns on icon detection or enters a picture link. Used to read the name and icon of a site the user adds. The site can be any address, so it can't be listed in advance.
 - **Remote code:** none.
 

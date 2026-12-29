@@ -1,4 +1,6 @@
 // Data rules: defaults, validation, and moving items around. No page code here.
+import { REMINDER_SOUNDS } from './chime.js';
+
 // id: [name, address, icon, group]. 'default' uses whatever search engine the browser is set to.
 export const ENGINES = {
   default: ['Browser default', null, null, 'Web'],
@@ -64,13 +66,13 @@ export const DEFAULT_SETTINGS = {
   labelColor: '#ffffff', labelSize: 13, pageAnim: 'slide', openAnim: 'rise', animSpeed: 320,
   clockColor: '#ffffff', clockSize: 96, clockFont: 'modern', clockWeight: 300, seconds: false,
   dateColor: '#ffffff', dateSize: 17, dateFont: 'modern', dateStyle: 'long',
-  notifyDue: true, remindTime: '09:00', sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
+  notifyDue: true, remindTime: '09:00', remindSound: 'chime', remindVolume: 80, remindRepeat: false, sidebar: false, todoClosed: false, notesClosed: false, todoSide: 'left', notesSide: 'right', sidebarTop: 'todo', leftWidth: 300, rightWidth: 300, celebrate: true, sound: true, volume: 60,
 };
 export const OPENINGS = { rise: 'Rise up', drop: 'Drop down', pop: 'Pop in', gather: 'Gather from the edges', fade: 'Fade in', none: 'None' };
 export const SIDES = { left: 'Left side', right: 'Right side', off: 'Hidden' };
 export const RANGES = { cols: [3, 12], rows: [1, 8], icon: [48, 104], round: [0, 50], dim: [0, 70], blur: [0, 40],
-  labelSize: [10, 22], animSpeed: [120, 1200], clockSize: [32, 220], clockWeight: [200, 800], dateSize: [11, 48], leftWidth: [220, 640], rightWidth: [220, 640], volume: [0, 100] };
-const CHOICES = { engine: ENGINES, pageAnim: ANIMATIONS, openAnim: OPENINGS, clockFont: FONTS, dateFont: FONTS, dateStyle: DATES, todoSide: SIDES, notesSide: SIDES, sidebarTop: { todo: 'Tasks', notes: 'Notes' } };
+  labelSize: [10, 22], animSpeed: [120, 1200], clockSize: [32, 220], clockWeight: [200, 800], dateSize: [11, 48], leftWidth: [220, 640], rightWidth: [220, 640], volume: [0, 100], remindVolume: [0, 100] };
+const CHOICES = { remindSound: REMINDER_SOUNDS, engine: ENGINES, pageAnim: ANIMATIONS, openAnim: OPENINGS, clockFont: FONTS, dateFont: FONTS, dateStyle: DATES, todoSide: SIDES, notesSide: SIDES, sidebarTop: { todo: 'Tasks', notes: 'Notes' } };
 const HEX = /^#[0-9a-f]{6}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d\d-\d\d$/, MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;

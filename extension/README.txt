@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.15.0
+MARSA NEW TAB 2.16.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,
@@ -25,10 +25,12 @@ USE
 - Settings has wallpapers, icon size, clock options and backup.
 
 TASKS AND REMINDERS
-The three dots beside a task open its details, due date, reminder and subtasks.
+The arrow beside a task slides open its details, due date, reminder and subtasks.
 The bell beside "Add a task" sets an exact reminder time as you add it. With Google Tasks
 connected you can keep a task in this browser only. A deleted task can be brought back
 with Undo in the message at the bottom.
+A notification stays until you dismiss it. Settings > Tasks and notes has its sound,
+volume and an option to repeat it.
 Notifications arrive while the browser is running. You are asked to allow them once.
 
 GOOGLE TASKS (optional)

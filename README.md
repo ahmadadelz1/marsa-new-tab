@@ -32,6 +32,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 | `identity` | Opens Google sign-in, only if you choose it |
 | `alarms` | Task reminders and the Google Tasks check |
 | `notifications` | Optional, asked for when you want task reminders |
+| `offscreen` | Plays the reminder sound |
 | All websites (optional) | Asked for only if you use icon detection or a picture link |
 
 See [PRIVACY.md](PRIVACY.md).

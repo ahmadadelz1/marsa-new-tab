@@ -1,5 +1,9 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.16.0', items: [
+    ['Reminders that wait for you', 'A reminder stays on screen until you dismiss it. Choose its sound in Settings, under Tasks and notes.'],
+    ['An arrow for details', 'The arrow beside a task slides its details down and up.'],
+  ] },
   { version: '2.15.0', items: [
     ['Quick reminders', 'Press the bell beside “Add a task” to pick an exact time. With Google Tasks connected, you can keep a task in this browser only.'],
     ['Undo a delete', 'Deleted a task by mistake? Press Undo in the message at the bottom.'],
