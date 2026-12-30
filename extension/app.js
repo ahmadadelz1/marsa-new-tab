@@ -53,6 +53,8 @@ const UI = {
   grip: 'M8 5h3v3H8Zm5 0h3v3h-3ZM8 10.500h3v3H8Zm5 0h3v3h-3ZM8 16h3v3H8Zm5 0h3v3h-3Z',
   chevron: 'M7.400 8.600 12 13.200l4.600-4.600L18 10l-6 6-6-6Z',
   bell: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm7-6V11a7 7 0 0 0-5.500-6.800V3a1.500 1.500 0 0 0-3 0v1.200A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z',
+  sync: 'M12 4a8 8 0 0 1 7.400 5h-2.300A6 6 0 0 0 7.800 7.700L10 10H4V4l2.300 2.300A8 8 0 0 1 12 4Zm0 16a8 8 0 0 1-7.400-5h2.300a6 6 0 0 0 9.300 1.300L14 14h6v6l-2.300-2.300A8 8 0 0 1 12 20Z',
+  tick: 'm9.500 17.300-5-5 1.600-1.600 3.400 3.400 8.400-8.400 1.600 1.600Z',
   pen: 'M4 16.500V20h3.500L18.100 9.400l-3.500-3.500ZM20.700 6.800a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0l-1.500 1.500 3.500 3.500Z',
   notes: 'M5 3h14v12l-6 6H5Zm3 5v2h8V8Zm0 4v2h6v-2Z',
 };
@@ -540,7 +542,24 @@ function titleInput(key, fallback) {
       if (name !== state[key]) { state[key] = name; save(); syncPanels(); }
     } });
   const pen = h('button', { type: 'button', class: 'x pen', hidden: linked(key), title: 'Rename', 'aria-label': `Rename ${fallback}`, onclick: () => { input.readOnly = false; input.tabIndex = 0; input.focus(); input.select(); } }, svg(UI.pen));
-  return [input, pen];
+  return key === 'todoTitle' ? [input, syncButton(), pen] : [input, pen];
+}
+/** Syncs with Google Tasks at once: the arrows spin, then a tick shows for a moment. */
+function syncButton() {
+  const icon = () => svg(UI.sync);
+  const button = h('button', { type: 'button', class: 'x syncnow', hidden: !tasksLink?.on, title: 'Sync now', 'aria-label': 'Sync with Google Tasks now', onclick: async () => {
+    if (button.classList.contains('busy') || button.classList.contains('done')) return;
+    button.classList.add('busy');
+    const shown = new Promise((done) => setTimeout(done, 600)); // long enough to be seen
+    await chrome.runtime.sendMessage({ type: 'tasks-sync' }).catch(() => {});
+    await shown;
+    const error = (await tasks.link())?.error;
+    button.classList.remove('busy');
+    if (error) return toast(error === 'offline' ? 'Google could not be reached.' : 'Reconnect Google Tasks in Settings.');
+    button.classList.add('done'); button.replaceChildren(svg(UI.tick));
+    setTimeout(() => { button.classList.remove('done'); button.replaceChildren(icon()); }, 1200);
+  } }, icon());
+  return button;
 }
 /** Enter saves a task; the box itself wraps long text onto new lines, so it never has line breaks of its own. */
 const oneLine = (text) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
@@ -725,6 +744,7 @@ function todoPanel(head) {
   el.redraw = (force) => {
     if (title && document.activeElement !== title) title.value = titleOf('todoTitle');
     const pen = head?.querySelector('.pen'); if (pen) pen.hidden = linked('todoTitle');
+    const now = head?.querySelector('.syncnow'); if (now) now.hidden = !linked('todoTitle');
     // Not rebuilt under someone who is typing in a task's details.
     if (!busy && (force === true || !list.querySelector('.taskmore')?.contains(document.activeElement))) list.replaceChildren(...state.todo.map(row));
     const done = state.todo.filter((t) => t.done).length;

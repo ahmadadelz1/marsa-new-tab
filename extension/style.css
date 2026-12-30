@@ -232,3 +232,11 @@ dialog.tour::backdrop { background: none; }
 .keep { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } .keep[hidden] { display: none; } .taskmore .keep input, .quick .keep input { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .quick { animation: none; } }
 .opt[hidden], .row[hidden] { display: none; }
+
+/* sync now, beside the to-do title while Google Tasks is connected */
+.syncnow { flex: none; color: var(--muted); } .dockhead .x.syncnow, .head .x.syncnow { margin-right: auto; } .syncnow[hidden] { display: none; }
+.title:has(+ .syncnow:not([hidden])) { flex: 0 1 auto !important; width: auto !important; min-width: 0; field-sizing: content; }
+.syncnow.busy { color: var(--accent); } .syncnow.busy svg { animation: spin .9s linear infinite; } .syncnow.done { color: #7fd99a; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .syncnow.busy svg { animation: none; } }
+.syncnow svg { width: 20px; height: 20px; }

@@ -92,6 +92,19 @@ ok('title is fixed and the pen is gone', await p.locator('.dock input.title').fi
 let n = g.writes.length; await sync();
 ok('an unchanged list writes nothing', g.writes.length === n, g.writes.slice(n).join());
 
+// the sync button beside the title
+const syncNow = p.locator('.dock .syncnow');
+ok('a sync icon sits beside the title', await syncNow.isVisible() && (await syncNow.textContent()).trim() === '' && await p.evaluate(() => { const t = document.querySelector('.dock .syncnow').previousElementSibling.getBoundingClientRect(), b = document.querySelector('.dock .syncnow').getBoundingClientRect(); return b.left - t.right < 16; }));
+await p.screenshot({ path: 'shots/v-sync.png' });
+ok('the close button stays at the edge', await p.evaluate(() => { const b = document.querySelector('.dock .syncnow'), head = b.parentElement, x = head.lastElementChild; return head.getBoundingClientRect().right - x.getBoundingClientRect().right < 2; }));
+gl().push({ id: 'now', title: 'Pressed for', status: 'needsAction' });
+await syncNow.click();
+ok('it spins while syncing', await p.evaluate(() => document.querySelector('.dock .syncnow').classList.contains('busy')));
+ok('then shows a tick', await until(() => p.evaluate(() => document.querySelector('.dock .syncnow').classList.contains('done'))));
+ok('and has fetched the new task', (await names()).includes('Pressed for'));
+ok('then the arrows return', await until(() => p.evaluate(() => !document.querySelector('.dock .syncnow').matches('.busy, .done'))));
+gl().splice(gl().findIndex((t) => t.id === 'now'), 1); await sync();
+
 // changes made in Google arrive here
 gl().push({ id: 'phone', title: 'From phone', status: 'needsAction', due: '2030-06-01T00:00:00.000Z' });
 gl().find((t) => t.title === 'Skimmed').status = 'completed';
@@ -211,6 +224,7 @@ await p.getByRole('button', { name: 'Disconnect' }).click().catch(async () => { 
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 n = g.writes.length; await box.fill('Private again'); await box.press('Enter'); await p.waitForTimeout(2200);
 ok('after disconnecting nothing is sent', g.writes.length === n && (await names()).includes('Old task'));
+ok('the sync icon is gone', !await p.locator('.dock .syncnow').isVisible());
 ok('the old name and pen return', await p.locator('.dock input.title').first().inputValue() === 'To-do' && await p.locator('.dock [aria-label="Rename To-do"]').isVisible());
 ok('no page errors', !errs.length, errs.join());
 await c.close();
