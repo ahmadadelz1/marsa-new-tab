@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.19.2', items: [['Fixes', 'Icons can be moved inside folders again. Sending an icon to a full page now works, and a change from another tab or Google Tasks is no longer lost if it arrives while you are dragging.']] },
   { version: '2.19.0', items: [['Details at a glance', 'A task’s details now show under its name in smaller text.'], ['Sound fix', 'A repeating reminder sound now stops when you close the notification or use a new tab, and after five minutes at most.']] },
   { version: '2.18.0', items: [['Sync now', 'With Google Tasks connected, the arrows beside the to-do title sync at once.']] },
   { version: '2.17.0', items: [['Snooze', 'Reminder notifications now have snooze buttons. Choose how long the short one waits in Settings, under Tasks and notes.']] },

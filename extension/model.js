@@ -196,7 +196,12 @@ export function move(s, id, target) {
     if (!t || (item.type === 'folder' && (target.kind === 'merge' || t.folder)) || (target.kind === 'merge' && t.folder)) return false;
   }
   from.list.splice(from.index, 1);
-  if (target.kind === 'end') { while (s.pages.length <= target.page) s.pages.push([]); s.pages[target.page].push(item); }
+  if (target.kind === 'end') {
+    while (s.pages.length <= target.page) s.pages.push([]);
+    const list = s.pages[target.page];
+    // On a full page it takes the last place, so it is the other icon that moves on, not this one.
+    list.splice(Math.min(list.length, s.settings.cols * s.settings.rows - 1), 0, item);
+  }
   else {
     const t = locate(s, target.id);
     if (target.kind === 'insert') t.list.splice(t.index + (target.after ? 1 : 0), 0, item);

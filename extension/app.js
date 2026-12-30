@@ -211,7 +211,7 @@ function startDrag(e, item, el) {
   if (e.button !== 0 || e.pointerType === 'touch' || e.ctrlKey) return;
   drag = { id: item.id, item, x: e.clientX, y: e.clientY, live: false, source: el, before: structuredClone(state.pages) };
 }
-function tilesIn(dlg) { return [...(dlg ?? $('track').children[page]).querySelectorAll('.tile')]; }
+function tilesIn(dlg) { return [...(dlg ?? $('track').children[page]).querySelectorAll('.tile:not(.ghost)')]; }
 function findTarget(x, y) {
   const dlg = document.querySelector('dialog.folderbox[open]');
   let best = null, dist = Infinity;
@@ -261,8 +261,9 @@ function endDrag(apply) {
   if (!d.live) return;
   clearInterval(d.timer); d.ghost.remove(); clearMarks();
   suppressClick = true; setTimeout(() => { suppressClick = false; }, 50);
-  if (!apply) state.pages = d.before;
-  else if (d.target) move(state, d.id, d.target);
+  // A cancelled drag only puts the screen back. Saving here would overwrite a change that has just arrived.
+  if (!apply) { state.pages = d.before; render(); refreshFolder(); return; }
+  if (d.target) move(state, d.id, d.target);
   commit();
   refreshFolder();
 }
@@ -293,7 +294,8 @@ function itemMenu(item, e, el) {
   const r = el.getBoundingClientRect();
   const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [r.left + 30, r.top + 30];
   const isLink = item.type === 'link';
-  const toPage = (n) => { move(state, item.id, { kind: 'end', page: n }); page = n; commit(); };
+  // Its old page disappears if this was the only icon on it, so the page to show is looked up afterwards.
+  const toPage = (n) => { move(state, item.id, { kind: 'end', page: n }); page = locate(state, item.id).page; commit(); };
   menu(x, y, [
     isLink && ['Open in new tab', () => openUrl(item.url, true)],
     item.type === 'folder' && ['Open all in new tabs', () => item.items.filter((i) => i.type === 'link').forEach((i) => chrome.tabs.create({ url: i.url, active: false }))],
