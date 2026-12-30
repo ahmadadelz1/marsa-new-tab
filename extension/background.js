@@ -1,8 +1,8 @@
 import { sync, link } from './tasksync.js';
-import { remind, hush, snooze } from './remind.js';
+import { remind, hush, snooze, stillRinging } from './remind.js';
 
 // Clicking the toolbar button opens a new tab.
-chrome.action.onClicked.addListener(() => chrome.tabs.create({}));
+chrome.action.onClicked.addListener(() => { hush(); chrome.tabs.create({}); });
 
 // After the extension restarts itself to update (see update.js), its open tabs are put back.
 chrome.runtime.onInstalled.addListener(async () => {
@@ -30,7 +30,9 @@ chrome.storage.onChanged.addListener((c, area) => {
 });
 chrome.alarms.onAlarm.addListener((a) => (a.name === 'tasks' ? sync() : remind()));
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || message?.type !== 'tasks-sync') return false;
+  if (sender.id !== chrome.runtime.id) return false;
+  if (message?.type === 'sound-still') { stillRinging(message.ids).then(reply, () => reply(false)); return true; }
+  if (message?.type !== 'tasks-sync') return false;
   sync().then(() => reply(true));
   return true;
 });

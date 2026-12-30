@@ -593,7 +593,7 @@ function todoPanel(head) {
       if (s.sound) playSound(all, s.volume);
       if (s.celebrate) { celebrate(r.left + r.width / 2, r.top + r.height / 2, all); if (all) toast('All done. Well done!'); }
     } }),
-    h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text), dueChip(t)),
+    h('button', { class: 'text', type: 'button', dir: 'auto', title: 'Click to edit', onclick: (e) => edit(e.currentTarget, t.id) }, h('span', {}, t.text), preview(t), dueChip(t)),
     h('button', { class: 'x more', type: 'button', title: expanded === t.id ? 'Hide details' : 'Details, due date and reminder', 'aria-label': `Details for ${t.text}`, 'aria-expanded': String(expanded === t.id), onclick: () => unfold(expanded === t.id ? null : t.id, t.id) }, svg(UI.chevron)),
     h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${t.text}`, onclick: () => remove(t.id) }, svg(UI.close)),
     expanded === t.id && details(t));
@@ -628,6 +628,8 @@ function todoPanel(head) {
     row?.querySelector('.more')?.focus();
     if (next && next !== was) { turn(row?.querySelector('.more svg'), 0, 180); await slide(row?.querySelector('.taskmore'), true); row?.querySelector('.taskmore')?.scrollIntoView({ block: 'nearest', behavior: lessMotion() ? 'auto' : 'smooth' }); }
   };
+  /** The task's details, in small text under its name. */
+  const preview = (t) => h('small', { class: 'preview', dir: 'auto', hidden: !t.notes?.trim() }, t.notes?.trim() ?? '');
   const dueChip = (t) => {
     const at = reminderAt({ ...t, done: false }, state.settings);
     const day = (v) => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -643,6 +645,7 @@ function todoPanel(head) {
       const now = task(); if (!now) return;
       Object.assign(now, patch); save(); syncPanels(el);
       box.parentElement?.querySelector('.chip')?.replaceWith(dueChip(now));
+      box.parentElement?.querySelector('.preview')?.replaceWith(preview(now));
       offer();
     };
     const due = h('input', { type: 'date', value: t.due ?? '', onchange: () => set({ due: due.value || null }) });
@@ -1277,6 +1280,9 @@ setInterval(tick, 1000);
 if (location.hash === '#tasks') { history.replaceState(null, '', location.pathname); if (!state.settings.sidebar) openTodo(); }
 // Google Tasks is checked when a page opens or comes back into view, and once a minute while it is showing.
 const askSync = () => { if (tasksLink?.on && !document.hidden) chrome.runtime.sendMessage({ type: 'tasks-sync' }).catch(() => {}); };
+// Using the new tab is a sign the reminder was noticed, so its sound stops.
+const hush = () => chrome.runtime.sendMessage({ type: 'sound-stop' }).catch(() => {});
+hush(); addEventListener('pointerdown', hush, true); addEventListener('keydown', hush, true); addEventListener('visibilitychange', () => !document.hidden && hush());
 askSync(); setInterval(askSync, 60e3); addEventListener('visibilitychange', askSync);
 if (!stored.state) startTour(h);
 justUpdated().then((from) => {

@@ -64,6 +64,15 @@ await more.locator('textarea.subtask').fill('Full fat'); await more.locator('tex
 ok('subtasks sit under their task', (await names()).startsWith('Milk,>Skimmed,>Full fat,'), await names());
 ok('the next subtask can be typed at once', await p.evaluate(() => document.activeElement.classList.contains('subtask')));
 await p.screenshot({ path: 'shots/v-task.png' });
+const preview = row('Milk').first().locator('.preview');
+const sizes = () => preview.evaluate((x) => ({ small: parseFloat(getComputedStyle(x).fontSize) < parseFloat(getComputedStyle(x.parentElement).fontSize), under: x.getBoundingClientRect().top >= x.previousElementSibling.getBoundingClientRect().bottom - 1, h: x.clientHeight }));
+ok('details show under the task, smaller', await preview.isVisible() && await preview.textContent() === 'two litres' && (await sizes()).small && (await sizes()).under, JSON.stringify(await sizes()));
+await more.locator('textarea.tasknotes').fill('سطر أول\nسطر تاني\n' + 'تفاصيل طويلة '.repeat(60)); await more.locator('input[type=date]').focus();
+ok('long details stop at four lines', (await sizes()).h < 80 && (await preview.textContent()).startsWith('سطر أول'), JSON.stringify(await sizes()));
+await p.screenshot({ path: 'shots/v-preview.png' });
+await more.locator('textarea.tasknotes').fill(''); await more.locator('input[type=date]').focus();
+ok('no details, nothing shown', !await preview.isVisible());
+await more.locator('textarea.tasknotes').fill('two litres'); await more.locator('input[type=date]').focus();
 ok('nothing in the details is cut off', await more.evaluate((el) => [el, ...el.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= el.closest('.todo').getBoundingClientRect().right + 1)));
 await row('Milk').locator('.more').click(); await p.waitForTimeout(400);
 ok('details close', await p.locator('.dock .taskmore').count() === 0);
@@ -165,6 +174,23 @@ ok('and closes the notification', await until(async () => !(await shown()).some(
 ok('with an alarm set to ring again', await until(() => worker.evaluate(() => chrome.alarms.get('remind').then((a) => !!a))));
 await press('r4', 1);
 ok('or 1 hour', await until(async () => { const d = await remindOf('r4'); return d > 59.9 * 60e3 && d <= 61 * 60e3; }), String(await remindOf('r4')));
+// a repeating sound stops
+const ringing = () => worker.evaluate(() => chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).then(() => p.evaluate(() => chrome.runtime.sendMessage({ type: 'sound-state' }).catch(() => null)));
+await ringOnce('s1', { remindSound: 'chime', remindRepeat: true });
+ok('a repeating sound keeps going', await until(ringing) && (await p.waitForTimeout(6000), await ringing()) === true);
+await worker.evaluate(async () => { for (const k of Object.keys(await chrome.notifications.getAll())) if (k.startsWith('task:s1:')) await chrome.notifications.clear(k); });
+ok('and stops when the notification is closed', await until(async () => await ringing() === false));
+await ringOnce('s2', {}); await until(ringing);
+await worker.evaluate(async () => { // the computer closed it without saying so, and the task was ticked
+  const { state } = await chrome.storage.local.get('state'); state.todo.find((t) => t.id === 's2').done = true; await chrome.storage.local.set({ state: { ...state, _w: 'test' } }); });
+let quiet = false; for (let i = 0; i < 80 && !quiet; i++) { await p.waitForTimeout(100); quiet = await ringing() === false; }
+ok('or, without that news, before the next repeat', quiet);
+await ringOnce('s3', {}); await until(ringing);
+await p.mouse.click(700, 40);
+ok('or when the new tab is used', await until(async () => await ringing() === false));
+await p.evaluate(async () => { const { state } = await chrome.storage.local.get('state'); state.settings.remindRepeat = false; await chrome.storage.local.set({ state: { ...state, _w: 'test' } }); });
+await ringOnce('s4', {}); await until(ringing);
+ok('a single sound ends by itself', await (async () => { for (let i = 0; i < 60; i++) { await p.waitForTimeout(100); if (await ringing() === false) return true; } return false; })());
 ok('something long overdue does not', !(await shown()).some((k) => k.startsWith('task:r2:')));
 
 // a quick reminder, kept out of Google
