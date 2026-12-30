@@ -11,7 +11,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type !== 'sound-play') return false;
   stop();
   audio = new AudioContext();
-  const mine = turn, until = Date.now() + (message.repeat ? 60e3 : 0); // a repeating sound gives up after a minute
+  const mine = turn, until = Date.now() + (message.repeat ? 5 * 60e3 : 0); // a repeating sound gives up after five minutes
   const round = () => {
     const length = chime(audio, message.sound, message.volume);
     timer = setTimeout(async () => {
