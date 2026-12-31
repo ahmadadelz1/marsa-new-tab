@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 29 December 2026
+Last updated: 31 December 2026
 
 Marsa New Tab has no server. The developer receives no data from you, and the extension has no ads, analytics or tracking.
 

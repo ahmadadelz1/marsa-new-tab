@@ -1,10 +1,46 @@
 # Marsa New Tab
 
-A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, folders, a to-do list and notes. No server, no ads, no tracking.
+A private new tab page for Chrome and Edge: clock, search, shortcuts, folders, a to-do list and notes. No developer server, no ads, no tracking.
+
+**[Get it from the Chrome Web Store](https://chromewebstore.google.com/detail/ckaknmhgdaplhfoaaikpmcemlpiennhc)** · [Website](https://ahmadadelz1.github.io/marsa-new-tab/) · [Privacy policy](https://ahmadadelz1.github.io/marsa-new-tab/privacy.html)
 
 ![The new tab page](store/images/1-home.png)
 
-## Install from this folder
+| | |
+|---|---|
+| ![Tasks, reminders and notes](store/images/2-tasks-and-reminders.png) | ![A folder](store/images/3-folders.png) |
+| ![Adding a shortcut](store/images/4-add-a-shortcut.png) | ![Settings](store/images/5-make-it-yours.png) |
+| ![Searching several places](store/images/6-search-several.png) | ![Backup](store/images/7-backup.png) |
+
+## What it does
+
+**Shortcuts**
+- Bundled logos, letters, emoji, your own picture or a picture link
+- Folders by dropping one icon on another; drag to rearrange, in folders and across pages
+- Several pages with five animations, and five ways for the page to appear
+
+**Search**
+- The browser's own engine or 29 others, or several at once with Ctrl+click
+
+**Tasks and notes**
+- Beside the page, on either side, at the width you drag them to
+- Due dates, details, subtasks, editing, rearranging and Undo
+- Reminders with a choice of sounds and snooze buttons
+- Optional two-way sync with a Google Tasks list, with a Sync now button
+
+**Your look**
+- Six wallpapers or your own, with darkening and blur
+- Clock, date, fonts, colors and icon sizes
+- Weather beside the clock, by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), off until you choose a city
+
+**Backup**
+- Automatic backup to your own Google Drive after every change, even with no tab open
+- Or a folder on the computer, or a file
+- Import shortcuts and folders from an Infinity New Tab backup
+
+A short tour greets new users, and each update lists what's new.
+
+## Install from this repository
 
 1. Download the repository and keep the `extension` folder somewhere permanent.
 2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
@@ -30,7 +66,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, pages, fol
 | `storage` | Saves your setup in the browser |
 | `search` | Searches with the engine the browser is set to |
 | `identity` | Opens Google sign-in, only if you choose it |
-| `alarms` | Task reminders and the Google Tasks check |
+| `alarms` | Task reminders, the Google Tasks check and retrying a Drive backup |
 | `notifications` | Optional, asked for when you want task reminders |
 | `offscreen` | Plays the reminder sound |
 | All websites (optional) | Asked for only if you use icon detection or a picture link |
@@ -46,6 +82,6 @@ npm test          # needs Chromium; set CH to its path
 npm run package   # makes dist/store.zip and dist/developer.zip
 ```
 
-Google sign-in needs a client ID: [docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md). Store listing: [store/LISTING.md](store/LISTING.md).
+Google sign-in needs a client ID: [docs/SETUP-GOOGLE.md](docs/SETUP-GOOGLE.md). Store texts: [Chrome](store/LISTING.md), [Edge](store/EDGE.md).
 
 Site icons come from [Simple Icons](https://simpleicons.org) (CC0). Logos belong to their owners. This project is independent and not connected to Infinity New Tab.
