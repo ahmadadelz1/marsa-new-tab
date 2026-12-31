@@ -26,7 +26,9 @@ const list = async (q) => (await json(`${API}/files?${new URLSearchParams({ q, p
 export async function signIn() {
   await token(true, null);
   const { user } = await json(`${API}/about?fields=user(emailAddress)`);
-  const google = { email: user.emailAddress, device: (await account())?.device ?? crypto.randomUUID().slice(0, 6), folder: null };
+  // Held until the person has said whether to restore an earlier backup, so that it is not uploaded over first.
+  const google = { email: user.emailAddress, device: (await account())?.device ?? crypto.randomUUID().slice(0, 6), folder: null, hold: true };
+  await chrome.storage.local.remove(['googleAt', 'googleHash', 'googleError']);
   await setAccount(google);
   return google;
 }
@@ -35,8 +37,16 @@ export async function signOut() {
   // Revoking would also disconnect Google Tasks, so only do it when Tasks is not connected.
   if (gtoken && !(await chrome.storage.local.get('gtasks')).gtasks?.on) fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: gtoken.value }) }).catch(() => {});
   await chrome.storage.session.remove('gtoken');
-  await chrome.storage.local.remove(['google', 'googleAt']);
+  await chrome.storage.local.remove(['google', 'googleAt', 'googleHash', 'googleError']);
 }
+
+/** Lets the automatic backup start. */
+export async function release() {
+  const { hold, ...rest } = (await account()) ?? {};
+  if (hold) await setAccount(rest);
+}
+/** Renews the sign-in. Call it from a click, because Google may open a window. */
+export const authorize = async () => token(true, (await account()).email);
 
 async function folder() {
   const acc = await account();
@@ -54,8 +64,7 @@ export async function newest() {
   return f ? { when: Date.parse(f.modifiedTime), text: async () => (await call(`${API}/files/${f.id}?alt=media`)).text() } : null;
 }
 /** Writes today's backup for this computer and keeps its newest 30. */
-export async function write(text, interactive) {
-  await token(interactive, (await account()).email);
+export async function write(text) {
   const acc = await account(), dir = await folder(), all = await backups(dir);
   const name = `marsa-backup-${new Date().toLocaleDateString('en-CA')}-${acc.device}.json`;
   const mine = all.find((f) => f.name === name);

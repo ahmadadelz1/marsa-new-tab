@@ -977,12 +977,14 @@ function openSettings() {
   };
   const drawGoogle = async () => {
     if (!google.available()) { gbox.replaceChildren(h('p', { class: 'note' }, 'Signing in with Google is not set up in this copy yet.')); return; }
-    const acc = await google.account(), { googleAt } = await chrome.storage.local.get('googleAt');
+    const acc = await google.account(), { googleAt, googleError } = await chrome.storage.local.get(['googleAt', 'googleError']);
+    const state = acc?.hold ? 'Not backing up yet. Press Back up now to start.'
+      : { signin: 'Paused: Google needs you to sign in again. Press Back up now.', refused: 'Paused: Google refused the backup. Your Drive may be full.', offline: 'Google could not be reached. It will try again.' }[googleError] ?? 'Backs up by itself after every change.';
     const busy = (fn) => async (e) => { e.target.disabled = true; await fn(); drawGoogle(); };
     gbox.replaceChildren(h('div', { class: 'row' }, ...(acc ? [
-      h('button', { class: 'btn', onclick: busy(async () => { if (await googleNow(true)) toast('Backup saved to Google Drive.'); }) }, 'Back up now'),
+      h('button', { class: 'btn', onclick: busy(async () => { if (await googleNow()) toast('Backup saved to Google Drive.'); }) }, 'Back up now'),
       h('button', { class: 'btn', onclick: busy(() => google.signOut()) }, 'Sign out')] : [h('button', { class: 'btn main', onclick: busy(connectGoogle) }, 'Sign in with Google')])),
-    h('p', { class: 'note' }, acc ? `Signed in as ${acc.email}. ${googleAt ? `Last backup: ${when(googleAt)}.` : 'No backup yet.'}`
+    h('p', { class: 'note' }, acc ? `Signed in as ${acc.email}. ${state} ${googleAt ? `Last backup: ${when(googleAt)}.` : 'No backup yet.'}`
       : 'Backs up your shortcuts, folders, settings, to-do list and notes to your own Google Drive after every change. The extension can only see the files it creates there.'));
   };
   drawSites(); drawBackup(); drawGoogle();
@@ -1049,6 +1051,7 @@ function openSettings() {
     group('Help', false, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { d.close(); startTour(h); } }, 'Take the tour'), h('button', { type: 'button', class: 'btn', onclick: () => showNews() }, 'What’s new')),
       h('p', { class: 'note' }, `Marsa New Tab ${chrome.runtime.getManifest().version}`)));
   d.drawTasks = drawTasks; drawTasks();
+  d.drawGoogle = drawGoogle;
   d.redraw = () => { drawWalls(); drawBackup(); drawGoogle(); drawTasks(); };
 }
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
@@ -1063,21 +1066,25 @@ async function findMissing() {
 const backupText = () => { const { _w, ...clean } = state; return JSON.stringify({ app: 'marsa-new-tab', state: clean, wallpaper }); };
 
 let backupTimer, backupHold = false;
-let googleTimer, googlePaused = false;
+let googlePaused = false;
 function queueBackup() {
   clearTimeout(backupTimer); backupTimer = setTimeout(() => backupNow(false), 1500);
-  clearTimeout(googleTimer); googleTimer = setTimeout(() => googleNow(false), 5000);
 }
-/** Uploads a backup to the signed-in Google account. Opens a Google window only when the person clicked something. */
-async function googleNow(asked) {
-  clearTimeout(googleTimer);
+/** Backs up to Google Drive at once, for a button the person pressed. Automatic backups run in the background. */
+async function googleNow() {
   if (backupHold || !google.available() || !await google.account()) return false;
-  const at = Date.now();
-  try { await google.write(backupText(), asked); await chrome.storage.local.set({ googleAt: at }); googlePaused = false; return true; } catch (e) {
-    if (asked) toast(e.status === 403 ? 'Google Drive refused the backup. Your Drive may be full.' : 'The backup to Google Drive did not finish. Check your connection and try again.');
-    else if (!googlePaused && navigator.onLine) { googlePaused = true; toast('Google Drive backup is paused.', 'Resume', async () => { if (await googleNow(true)) toast('Backup saved to Google Drive.'); }); }
-    return false;
-  }
+  try { await google.authorize(); } catch { toast('Google sign-in did not finish.'); return false; }
+  await google.release();
+  const r = await chrome.runtime.sendMessage({ type: 'drive-backup', force: true }).catch(() => null);
+  if (r?.ok) { googlePaused = false; return true; }
+  toast(r?.error === 'refused' ? 'Google Drive refused the backup. Your Drive may be full.' : 'The backup to Google Drive did not finish. Check your connection and try again.');
+  return false;
+}
+/** Says once on this page that the automatic backup needs the person. Being offline is not worth a message. */
+async function googleTrouble(error) {
+  if (googlePaused || !error || error === 'offline' || !await google.account()) return;
+  googlePaused = true;
+  toast('Google Drive backup is paused.', 'Resume', async () => { if (await googleNow()) toast('Backup saved to Google Drive.'); });
 }
 async function connectGoogle() {
   backupHold = true;
@@ -1093,7 +1100,7 @@ async function connectGoogle() {
     await google.signOut();
     toast(e.message === 'scope' ? 'Tick the Google Drive box when signing in, so the backup can be saved.' : 'Google sign-in did not finish.'); return;
   } finally { backupHold = false; }
-  if (await googleNow(true)) toast('Signed in. Your setup is backed up to Google Drive.');
+  if (await googleNow()) toast('Signed in. Your setup is backed up to Google Drive.');
 }
 /** Asks which side to keep. Resolves to true (restore), false (keep this one) or null (closed). */
 function askRestore(title, time) {
@@ -1263,6 +1270,8 @@ chrome.storage.onChanged.addListener((c, area) => {
     if (!!c.gtasks.oldValue?.on !== !!tasksLink?.on) syncPanels();
   }
   if (c.wallpaper) wallpaper = c.wallpaper.newValue ?? null;
+  if (c.googleAt || c.googleError || c.google) document.querySelector('dialog.side')?.drawGoogle?.();
+  if (c.googleError) googleTrouble(c.googleError.newValue);
   if (c.state?.newValue && c.state.newValue._w !== TAB) { endDrag(false); state = sanitize(c.state.newValue); }
   else if (!c.wallpaper) return;
   render(); refreshFolder(); syncPanels();
@@ -1295,5 +1304,6 @@ justUpdated().then((from) => {
 setInterval(() => state && !document.hidden && drawWeather(), 60e3);
 addEventListener('visibilitychange', () => state && !document.hidden && drawWeather());
 // A change made just before a tab closed may not have been backed up yet.
-const { changedAt = 0, backupAt = 0, googleAt = 0 } = await chrome.storage.local.get(['changedAt', 'backupAt', 'googleAt']);
-if (changedAt > backupAt || changedAt > googleAt) queueBackup();
+const { changedAt = 0, backupAt = 0, googleError } = await chrome.storage.local.get(['changedAt', 'backupAt', 'googleError']);
+if (changedAt > backupAt) queueBackup();
+if (await google.account()) { googleTrouble(googleError); chrome.runtime.sendMessage({ type: 'drive-backup' }).catch(() => {}); }

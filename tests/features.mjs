@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';import path from 'path';import fs from 'fs';import os from 'os';import http from 'http';
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS='1'; // so the background worker's requests can be stood in for
 let fails=0;const ok=(n,c,x='')=>{if(!c)fails++;console.log(c?'PASS':'FAIL',n,c?'':x)};const errs=[];
 const png=fs.readFileSync('../extension/icons/128.png');const srv=http.createServer((q,r)=>{if(q.url==='/p.png'){r.writeHead(200,{'content-type':'image/png'});r.end(png)}else{r.writeHead(200,{'content-type':'text/html'});r.end('<title>x</title>')}}).listen(8124);
 const wx={log:[],temp:21.6,code:2,down:false};
@@ -119,6 +120,16 @@ const side=async()=>{const c=await launch('.granted');let p=await open(c);
  await settings(p);await p.click('text=Sign in with Google');await p.waitForSelector('text=Signed in as test@example.com');await p.locator('text=Google account').scrollIntoViewIfNeeded();await p.screenshot({path:'shots/v-google.png'});
  const F=()=>drive.files.filter(f=>!f.folder);ok('backup uploaded',F().length===1&&JSON.parse(F()[0].body).state.todoTitle==='My busy day',F().length);ok('asks only for its own files',(await p.evaluate(()=>window.__auth[0].url)).includes('drive.file')&&drive.log.every(l=>l.endsWith('Bearer tok')));
  await p.keyboard.press('Escape');await T(p,'Maps').click({button:'right'});await p.click('.menu >> text=Remove');await p.waitForTimeout(6000);ok('change uploaded by itself',F().length===1&&!F()[0].body.includes('maps.google.com'));
+ // changes made with no tab open, or just before one closes
+ const sw=c.serviceWorkers()[0];const body=()=>F()[0].body;const edit=(change)=>sw.evaluate(async(change)=>{const{state}=await chrome.storage.local.get('state');if(change.task)state.todo.push({id:'bg1',text:change.task,done:false,notes:'',due:null,remind:null,parent:null});if(change.notes)state.notes=change.notes;await chrome.storage.local.set({state:{...state,_w:'elsewhere'}})},change);
+ await p.close();await edit({task:'added with no tab open'});await new Promise(r=>setTimeout(r,6000));ok('a change with no tab open is backed up',body().includes('added with no tab open'));
+ p=await open(c);await p.waitForTimeout(500);await settings(p);await opt(p,'Show date').click();await p.close();await new Promise(r=>setTimeout(r,6000));ok('a setting changed just before closing is backed up',JSON.parse(body()).state.settings.showDate===false);
+ const writes=()=>drive.log.filter(l=>/^(PATCH|POST) \/upload/.test(l)).length;let w=writes();await edit({});await new Promise(r=>setTimeout(r,6000));ok('nothing changed, nothing uploaded',writes()===w,writes()-w);
+ p=await open(c);await p.waitForTimeout(500);await settings(p);ok('settings say it is automatic',await p.locator('text=Backs up by itself after every change.').count()===1);
+ // nothing may be uploaded while a restore is still being asked about
+ await sw.evaluate(async()=>{const{google}=await chrome.storage.local.get('google');await chrome.storage.local.set({google:{...google,hold:true}})});w=writes();await edit({notes:'held back'});await new Promise(r=>setTimeout(r,6000));ok('held until the restore question is answered',writes()===w);
+ await p.click('text=Back up now');await p.waitForSelector('text=Backup saved to Google Drive.');ok('Back up now starts it',body().includes('held back')&&!await sw.evaluate(async()=>(await chrome.storage.local.get('google')).google.hold));
+ await p.keyboard.press('Escape');
  await settings(p);await p.click('text=Sign out');await p.waitForSelector('text=Sign in with Google');await p.keyboard.press('Escape');await T(p,'YouTube').click({button:'right'});await p.click('.menu >> text=Remove');await settings(p);await p.click('text=Sign in with Google');await p.waitForSelector('text=already has a backup');await p.click('text=Restore the backup');await p.waitForTimeout(800);ok('restore from Google',(await S(p)).pages.flat().some(i=>i.name==='YouTube'));await c.close()};
 const weather=async()=>{const c=await launch('.granted');let p=await open(c);const t=()=>p.locator('#weather').innerText();
  ok('weather off by default',!await p.locator('#weather').isVisible()&&wx.log.length===0);

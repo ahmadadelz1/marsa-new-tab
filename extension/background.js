@@ -1,4 +1,5 @@
 import { sync, link } from './tasksync.js';
+import { backup, backupSoon } from './drivesync.js';
 import { remind, hush, snooze, stillRinging } from './remind.js';
 
 // Clicking the toolbar button opens a new tab.
@@ -22,16 +23,18 @@ let timer;
 const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 1500); };
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local') return;
+  if (c.state || c.wallpaper) backupSoon();
   if (c.gtasks && !c.gtasks.oldValue?.on !== !c.gtasks.newValue?.on) schedule();
   if (!c.state) return;
   const { oldValue, newValue } = c.state;
   if (JSON.stringify(oldValue?.todo) !== JSON.stringify(newValue?.todo)) { if (newValue?._w !== 'sync') soon(); remind(); }
   else if (oldValue?.settings?.notifyDue !== newValue?.settings?.notifyDue || oldValue?.settings?.remindTime !== newValue?.settings?.remindTime) remind();
 });
-chrome.alarms.onAlarm.addListener((a) => (a.name === 'tasks' ? sync() : remind()));
+chrome.alarms.onAlarm.addListener((a) => (a.name === 'tasks' ? sync() : a.name === 'drive' ? backup() : remind()));
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false;
   if (message?.type === 'sound-still') { stillRinging(message.ids).then(reply, () => reply(false)); return true; }
+  if (message?.type === 'drive-backup') { backup(message.force).then(reply); return true; }
   if (message?.type !== 'tasks-sync') return false;
   sync().then(() => reply(true));
   return true;
@@ -52,5 +55,5 @@ function onClicks() {
 }
 onClicks();
 chrome.permissions.onAdded.addListener(() => { onClicks(); remind(); });
-chrome.runtime.onStartup.addListener(() => { schedule(); remind(); sync(); });
+chrome.runtime.onStartup.addListener(() => { schedule(); remind(); sync(); backup(); });
 chrome.runtime.onInstalled.addListener(() => { schedule(); remind(); });
