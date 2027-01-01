@@ -12,7 +12,7 @@ import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
 import * as tasks from './tasksync.js';
 import { chime, isOwn, REMINDER_SOUNDS } from './chime.js';
-import { allEngines, searchUrl, templateFrom, CATEGORIES, TEST_WORD, ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, SNOOZES, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import { allEngines, allCategories, searchUrl, templateFrom, CATEGORIES, TEST_WORD, ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, SNOOZES, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1200,7 +1200,7 @@ function tick() {
   $('date').textContent = new Intl.DateTimeFormat('en-GB', DATES[s.dateStyle][1]).format(now);
 }
 /* ---------- search sites ---------- */
-const catsNow = () => [...CATEGORIES, ...state.search.cats];
+const catsNow = () => allCategories(state.search);
 /** Keeps the chosen engines to ones that still exist and are shown. */
 function keepEngines() {
   const s = state.settings, all = allEngines(state.search), left = s.engines.filter((k) => all[k] && !state.search.hidden.includes(k));
@@ -1287,6 +1287,43 @@ function engineList() {
   const shown = (keys, on) => { const set = new Set(state.search.hidden); for (const k of keys) if (k !== 'default') set[on ? 'delete' : 'add'](k); state.search.hidden = [...set]; change(); };
   const newCat = h('input', { type: 'text', dir: 'auto', maxlength: 40, placeholder: 'New category', 'aria-label': 'New category', autocomplete: 'off' });
   const open = new Set(); // which categories are unfolded here
+  /** Keeps the sites of one category in this order. */
+  const arrange = (ids) => { state.search.order = [...state.search.order.filter((k) => !ids.includes(k)), ...ids]; change(); };
+  /** A handle that drags `item` among its siblings, or moves it with the arrow keys. `done` gets their new order. */
+  const grab = (name, item, done) => h('button', { type: 'button', class: 'grab', title: 'Drag to rearrange, or use the up and down arrow keys', 'aria-label': `Move ${name}`,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); }, // on a category it must not open or close it
+    onkeydown: (e) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!step) return;
+      e.preventDefault(); e.stopPropagation();
+      const row = item(e.currentTarget), all = [...row.parentElement.children], i = all.indexOf(row), j = i + step;
+      if (j < 0 || j >= all.length) return;
+      [all[i], all[j]] = [all[j], all[i]]; done(all, row);
+    },
+    onpointerdown: (e) => {
+      if (e.button) return;
+      e.preventDefault(); e.stopPropagation();
+      const row = item(e.currentTarget), rows = row.parentElement, pane = body.closest('.dlg'), stop = new AbortController(), on = { signal: stop.signal };
+      row.classList.add('lifted'); document.body.classList.add('sorting');
+      let y = e.clientY, frame = 0;
+      const place = () => {
+        const box = pane.parentElement.getBoundingClientRect(); // a long list scrolls when the pointer is near an edge
+        for (const el of [pane, pane.parentElement]) if (y < box.top + 36) el.scrollTop -= 8; else if (y > box.bottom - 36) el.scrollTop += 8;
+        const next = [...rows.children].find((o) => { if (o === row) return false; const r = o.getBoundingClientRect(); return y < r.top + r.height / 2; }) ?? null;
+        if (row.nextElementSibling !== next) rows.insertBefore(row, next);
+        frame = requestAnimationFrame(place);
+      };
+      const drop = (keep) => { stop.abort(); cancelAnimationFrame(frame); document.body.classList.remove('sorting'); row.classList.remove('lifted'); if (keep) done([...rows.children], row); else draw(); };
+      addEventListener('pointermove', (m) => { y = m.clientY; }, on);
+      addEventListener('pointerup', (m) => { y = m.clientY; cancelAnimationFrame(frame); place(); drop(true); }, on);
+      addEventListener('pointercancel', () => drop(false), on); addEventListener('blur', () => drop(false), on);
+      addEventListener('keydown', (k) => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); drop(false); } }, { ...on, capture: true });
+      frame = requestAnimationFrame(place);
+    } }, svg(UI.grip));
+  const siteGrab = (k, name) => grab(name, (b) => b.closest('.eng'), (rows) => { arrange(rows.map((o) => o.dataset.row)); body.querySelector(`[data-row="${k}"] .grab`)?.focus(); });
+  const catGrab = (g) => grab(g, (b) => b.closest('details'), (boxes) => {
+    // Categories with nothing in them are not listed, so they keep their places after these.
+    state.search.catOrder = [...new Set([...boxes.map((o) => o.dataset.cat), ...catsNow()])]; change(); body.querySelector(`[data-cat="${CSS.escape(g)}"] summary .grab`)?.focus();
+  });
   function draw() {
     const all = allEngines(state.search), { hidden, cats } = state.search, top = body.closest('.dlg')?.scrollTop;
     body.replaceChildren(...catsNow().map((g) => {
@@ -1296,23 +1333,24 @@ function engineList() {
       const whole = h('input', { type: 'checkbox', 'aria-label': `Show ${g}`, checked: on > 0, onchange: () => shown(keys, whole.checked) });
       whole.indeterminate = on > 0 && on < keys.length;
       const box = h('details', { open: open.has(g), 'data-cat': g, ontoggle: () => { open[box.open ? 'add' : 'delete'](g); } },
-        h('summary', {}, h('span', { class: 'nm', dir: 'auto' }, g), h('span', { class: 'n' }, `${on} of ${keys.length} shown`)),
+        h('summary', {}, catGrab(g), h('span', { class: 'nm', dir: 'auto' }, g), h('span', { class: 'n' }, `${on} of ${keys.length} shown`)),
         h('label', { class: 'eng all' }, whole, h('span', { class: 'nm' }, 'Show this category')),
-        ...keys.map((k) => {
+        h('div', { class: 'rows' }, keys.map((k) => {
           const move = h('select', { 'aria-label': `Category of ${all[k][0]}`, onchange: () => {
             const c = state.search.custom.find((x) => x.id === k);
             if (c) c.cat = move.value; else if (move.value === ENGINES[k][3]) delete state.search.moved[k]; else state.search.moved[k] = move.value;
             open.add(move.value); change();
           } }, ...catsNow().map((c) => h('option', { value: c, selected: c === g }, c)));
-          return h('div', { class: 'eng', 'data-row': k }, h('label', {}, h('input', { type: 'checkbox', checked: !hidden.includes(k), disabled: k === 'default', onchange: (e) => shown([k], e.target.checked) }), h('span', { class: 'chip' }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0])),
+          return h('div', { class: 'eng', 'data-row': k }, siteGrab(k, all[k][0]), h('label', {}, h('input', { type: 'checkbox', checked: !hidden.includes(k), disabled: k === 'default', onchange: (e) => shown([k], e.target.checked) }), h('span', { class: 'chip' }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0])),
             k !== 'default' && move,
             k.startsWith('c-') && h('button', { type: 'button', class: 'x', 'aria-label': `Edit ${all[k][0]}`, title: 'Edit', onclick: () => editEngine(k, draw) }, svg(UI.pen)),
             k.startsWith('c-') && h('button', { type: 'button', class: 'x', 'aria-label': `Remove ${all[k][0]}`, title: 'Remove', onclick: () => undoable(`Removed ${all[k][0]}.`, () => { state.search.custom = state.search.custom.filter((c) => c.id !== k); state.search.hidden = state.search.hidden.filter((x) => x !== k); }) }, svg(UI.close)));
-        }),
+        })),
         own && h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => undoable(`Removed the category ${g}.`, () => {
           // Its sites go back where they came from; your own go to "My sites".
           const search = state.search;
           search.cats = search.cats.filter((c) => c !== g); search.folded = search.folded.filter((c) => c !== g);
+          search.catOrder = search.catOrder.filter((c) => c !== g);
           for (const c of search.custom) if (c.cat === g) c.cat = 'My sites';
           for (const [k, c] of Object.entries(search.moved)) if (c === g) delete search.moved[k];
         }) }, 'Remove category')));
@@ -1321,7 +1359,7 @@ function engineList() {
     if (top) body.closest('.dlg').scrollTop = top;
   }
   const d = dialog('englistbox', 'Search sites',
-    h('p', { class: 'note' }, 'Untick what you don’t use. Open a category to pick single sites or move them to another category.'),
+    h('p', { class: 'note' }, 'Untick what you don’t use. Open a category to pick single sites, drag categories and sites into your order, or move them to another category.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn main', onclick: () => editEngine(null, draw) }, 'Add a site')),
     h('form', { class: 'row', onsubmit: (e) => {
       e.preventDefault(); const c = newCat.value.trim().slice(0, 40); if (!c) return newCat.focus();

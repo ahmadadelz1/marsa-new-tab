@@ -173,6 +173,7 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .englistbox .dlg { width: 520px; max-width: 100%; } .englist { margin-top: 12px; } .englist summary .nm { flex: 1; } .englist summary .n { margin-inline-end: 12px; }
 .englist .eng { display: flex; align-items: center; gap: 8px; padding: 4px 0; } .englist .eng label, .englist label.eng { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; } .englist label.eng { color: var(--muted); }
 .englist .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .englist input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; } .englist select { max-width: 150px; font-size: 13px; }
+.englist .eng.lifted { background: var(--raised); border-radius: 8px; box-shadow: 0 6px 18px #0007; position: relative; z-index: 1; } .englist .eng:hover > .grab, .englist summary:hover > .grab { opacity: 1; } .englist summary { gap: 10px; } .englist details.lifted { background: var(--raised); border-radius: 8px; box-shadow: 0 6px 18px #0007; position: relative; z-index: 1; }
 .steps { margin: 4px 0 12px; padding-inline-start: 20px; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .menu.engines button { padding: 5px 8px; } .menu .nm { flex: 1; }
 .chip { width: 26px; height: 26px; border-radius: 8px; background: #fff; display: grid; place-items: center; flex: none; } .chip svg { width: 16px; height: 16px; } .chip .el { font-size: 14px; }

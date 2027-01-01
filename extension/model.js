@@ -113,13 +113,20 @@ const DAY = /^\d{4}-\d\d-\d\d$/, MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
 /* ---------- search sites: the built-in ones, your own, and how the list is arranged ---------- */
 export const CATEGORIES = ['Web', 'My sites', '3D models', '3D textures and HDRI', 'Design inspiration', 'Graphics and photos', 'Fonts and icons', 'Ask AI', 'Learn', 'Media and social', 'Places and shopping'];
 export const TEST_WORD = 'marsa';
-export const noSearch = () => ({ custom: [], cats: [], moved: {}, hidden: [], folded: [] });
+export const noSearch = () => ({ custom: [], cats: [], moved: {}, hidden: [], folded: [], order: [], catOrder: [] });
 /** Every search site as id: [name, address, logo, category]. */
 export function allEngines(search) {
   const out = {};
   for (const [id, [name, url, logo, cat]] of Object.entries(ENGINES)) out[id] = [name, url, logo, search?.moved?.[id] ?? cat];
   for (const c of search?.custom ?? []) out[c.id] = [c.name, c.url, null, c.cat];
-  return out;
+  // The ones you have arranged come first, in your order; the rest follow as they were.
+  const first = (search?.order ?? []).filter((id) => Object.hasOwn(out, id));
+  return first.length ? Object.fromEntries([...new Set([...first, ...Object.keys(out)])].map((id) => [id, out[id]])) : out;
+}
+/** Every category, in your order; ones you have not placed follow as they were. */
+export function allCategories(search) {
+  const all = [...CATEGORIES, ...(search?.cats ?? [])];
+  return [...new Set([...(search?.catOrder ?? []).filter((c) => all.includes(c)), ...all])];
 }
 export const searchUrl = (address, text) => (address.includes('%s') ? address.replaceAll('%s', () => encodeURIComponent(text)) : address + encodeURIComponent(text));
 const isTemplate = (v) => { if (typeof v !== 'string' || v.length > 800 || !v.includes('%s') || /\s/.test(v)) return false; try { return ['http:', 'https:'].includes(new URL(v.replaceAll('%s', 'x')).protocol); } catch { return false; } };
@@ -148,6 +155,8 @@ function cleanSearch(raw) {
   const known = allEngines(s);
   s.hidden = [...new Set(list(raw?.hidden))].filter((id) => typeof id === 'string' && id !== 'default' && Object.hasOwn(known, id));
   s.folded = [...new Set(list(raw?.folded))].filter((c) => cats.includes(c));
+  s.order = [...new Set(list(raw?.order))].filter((id) => typeof id === 'string' && Object.hasOwn(known, id));
+  s.catOrder = [...new Set(list(raw?.catOrder))].filter((c) => cats.includes(c));
   return s;
 }
 

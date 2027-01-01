@@ -56,6 +56,21 @@ ok('a whole category can be hidden', (await S()).search.hidden.length === 5);
 await cat('3D models').locator('summary').click(); await cat('3D models').locator('[data-row=sketchfab] select').selectOption('مواقعي');
 ok('a built-in site can be moved', (await S()).search.moved.sketchfab === 'مواقعي');
 await p.screenshot({ path: 'shots/v-sitelist.png' });
+// arranging
+const rows = () => cat('3D models').locator('[data-row]').evaluateAll((l) => l.map((x) => x.dataset.row));
+const dragRow = async (from, to) => { const a = await cat('3D models').locator(`[data-row=${from}] .grab`).boundingBox(), b = await cat('3D models').locator(`[data-row=${to}]`).boundingBox(); await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await p.mouse.down(); await p.mouse.move(a.x + 5, b.y + 4, { steps: 12 }); await p.waitForTimeout(80); await p.mouse.up(); await p.waitForTimeout(200); };
+await cat('3D models').locator('[data-row=thingiverse]').scrollIntoViewIfNeeded(); await dragRow('thangs', 'thingiverse');
+ok('a favorite can be dragged to the top', (await rows())[0] === 'thangs' && (await S()).search.order[0] === 'thangs', (await rows()).join());
+await cat('3D models').locator('[data-row=printables] .grab').focus(); await p.keyboard.press('ArrowUp');
+ok('arrow keys move it too', (await rows()).slice(0, 3).join() === 'thangs,printables,thingiverse' && await p.evaluate(() => document.activeElement.closest('[data-row]')?.dataset.row) === 'printables', (await rows()).join());
+await p.screenshot({ path: 'shots/v-arrange.png' });
+const groups = () => p.$$eval('.englist details', (l) => l.map((x) => x.dataset.cat));
+await cat('3D models').locator('summary').scrollIntoViewIfNeeded();
+{ const a = await cat('3D models').locator('summary .grab').boundingBox(), b = await cat('Web').locator('summary').boundingBox(); await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await p.mouse.down(); await p.mouse.move(a.x + 5, b.y + 3, { steps: 14 }); await p.waitForTimeout(80); await p.mouse.up(); await p.waitForTimeout(250); }
+ok('a category can be dragged to the top', (await groups())[0] === '3D models' && (await S()).search.catOrder[0] === '3D models', (await groups()).join());
+await cat('Ask AI').locator('summary .grab').focus(); const was = (await groups()).indexOf('Ask AI'), shut = await cat('Ask AI').getAttribute('open'); await p.keyboard.press('ArrowUp');
+ok('arrow keys move a category too', (await groups()).indexOf('Ask AI') === was - 1 && await p.evaluate(() => document.activeElement.closest('details')?.dataset.cat) === 'Ask AI', (await groups()).join());
+await cat('Ask AI').locator('summary .grab').click(); ok('the handle does not open or close it', (await cat('Ask AI').getAttribute('open')) === shut);
 await p.fill('.englistbox [aria-label="New category"]', 'Printing'); await p.click('.englistbox >> text=Add category'); ok('a category can be added here', (await S()).search.cats.join() === 'مواقعي,Printing');
 await cat('مواقعي').locator('summary').click().catch(() => {}); if (await cat('مواقعي').getAttribute('open') === null) await cat('مواقعي').locator('summary').click();
 await cat('مواقعي').locator('[aria-label="Edit My Models"]').click(); await field('Site name').fill('Renamed'); await p.locator('dialog:not(.englistbox) .btn.main').click(); ok('your own site can be edited', (await S()).search.custom[0].name === 'Renamed');
@@ -64,7 +79,7 @@ await cat('مواقعي').locator('text=Remove category').click(); st = await S(
 await p.click('.toast button'); st = await S(); ok('and can be undone', st.search.cats.includes('مواقعي') && st.search.custom[0].cat === 'مواقعي');
 if (await cat('مواقعي').getAttribute('open') === null) await cat('مواقعي').locator('summary').click();
 await cat('مواقعي').locator('[aria-label="Remove Renamed"]').click(); ok('your own site can be removed', (await S()).search.custom.length === 0);
-await p.keyboard.press('Escape'); await menu(); ok('hidden sites are not in the menu', !(await in_('Ask AI')).includes('claude') && await p.locator('.menu [aria-label="Places and shopping"]').count() === 0);
+await p.keyboard.press('Escape'); await menu(); ok('the menu lists categories in your order', (await p.$$eval('.menu.engines .grp', (l) => l.map((x) => x.getAttribute('aria-label'))))[0] === '3D models'); ok('the menu uses your order', (await in_('3D models')).slice(0, 2).join() === 'thangs,printables', (await in_('3D models')).join()); ok('hidden sites are not in the menu', !(await in_('Ask AI')).includes('claude') && await p.locator('.menu [aria-label="Places and shopping"]').count() === 0);
 await p.keyboard.press('Escape');
 await p.setViewportSize({ width: 390, height: 700 }); await menu(); ok('fits a narrow window', await p.$eval('.menu.engines', (m) => m.getBoundingClientRect().right <= innerWidth && m.scrollWidth <= m.clientWidth + 1)); await p.screenshot({ path: 'shots/v-sites-narrow.png' }); await p.click('.enghead >> text=Edit list'); await p.screenshot({ path: 'shots/v-sitelist-narrow.png' });
 

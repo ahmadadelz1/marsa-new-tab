@@ -21,7 +21,7 @@ A private new tab page for Chrome and Edge: clock, search, shortcuts, folders, a
 
 **Search**
 - The browser's own engine or 60 others, including 3D model, texture, design, graphics, font and icon sites, or several at once with Ctrl+click
-- Add your own sites and categories, fold them, and hide what you don't use
+- Add your own sites and categories, drag categories and sites into your order, fold groups and hide what you don't use
 
 **Tasks and notes**
 - Beside the page, on either side, at the width you drag them to
