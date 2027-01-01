@@ -27,7 +27,9 @@ SHORTCUTS
 
 SEARCH
 • Uses the search engine your browser is set to
-• Or pick from 29 others, and search several at once with Ctrl+click
+• Or pick from 60 others, including 3D model, texture, design, graphics, font and icon sites
+• Search several at once with Ctrl+click
+• Add your own search sites and categories, and hide what you don't use
 
 TASKS AND NOTES
 • A to-do list and notes beside the page, on either side or hidden

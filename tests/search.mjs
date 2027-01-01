@@ -1,0 +1,73 @@
+// The search sites: the built-in ones, adding your own, categories, folding and hiding.
+import { chromium } from 'playwright'; import fs from 'fs'; import os from 'os'; import path from 'path';
+import { ENGINES, CATEGORIES, allEngines, templateFrom, searchUrl, sanitize, defaults } from '../extension/model.js';
+const ext = path.resolve('../extension'), dir = fs.mkdtempSync(os.tmpdir() + '/s-');
+const ctx = await chromium.launchPersistentContext(dir, { executablePath: process.env.CH, headless: true, viewport: { width: 1440, height: 860 }, args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+let fails = 0; const ok = (n, c, x = '') => { if (!c) fails++; console.log(c ? 'PASS' : 'FAIL', n, c ? '' : x); };
+const errs = [];
+
+// the rules
+ok('every site has an https address and a known category', Object.entries(ENGINES).every(([k, e]) => k === 'default' || (e[1].startsWith('https://') && CATEGORIES.includes(e[3]))));
+ok('a results link becomes a search address', templateFrom('https://example.com/find?q=marsa&p=1') === 'https://example.com/find?q=%s&p=1' && templateFrom('example.com/s/Marsa') === 'https://example.com/s/%s');
+ok('the word in the site name is left alone', templateFrom('https://marsa.com/?q=marsa') === 'https://marsa.com/?q=%s');
+ok('links without the word, or unsafe ones, are refused', [templateFrom('https://example.com/search'), templateFrom('javascript:alert("marsa")'), templateFrom('https://marsa.com/'), templateFrom('file:///marsa')].every((x) => x === null));
+ok('the words go in their place', searchUrl('https://a.com/%s?x=1', 'a b&$') === 'https://a.com/a%20b%26%24?x=1' && searchUrl('https://a.com/?q=', 'a b') === 'https://a.com/?q=a%20b');
+const bad = sanitize({ ...defaults(), settings: { engine: 'c-1', engines: ['c-1', 'c-evil', 'google'] }, search: { cats: ['Mine', 'Mine', 'Web'], custom: [{ id: 'c-1', name: 'Good', url: 'https://g.com/%s', cat: 'Mine' }, { id: 'c-evil', name: 'Bad', url: 'javascript:alert(%s)' }, { id: '__proto__', name: 'x', url: 'https://x.com/%s' }], moved: { google: 'Mine', nothing: 'Mine' }, hidden: ['default', 'bing', 'zzz'] } });
+ok('a backup is cleaned', bad.search.custom.length === 1 && bad.search.cats.join() === 'Mine' && JSON.stringify(bad.search.moved) === '{"google":"Mine"}' && bad.search.hidden.join() === 'bing' && bad.settings.engines.join() === 'c-1,google', JSON.stringify([bad.search, bad.settings.engines]));
+ok('older setups get an empty list', JSON.stringify(sanitize({ settings: { engine: 'google' } }).search) === JSON.stringify(defaults().search));
+
+await ctx.route(/^https:\/\//, (r) => r.fulfill({ body: 'stub', contentType: 'text/html' }));
+ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker');
+const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+const open = async () => { await p.goto('chrome://newtab'); await p.waitForSelector('.tile'); await p.waitForTimeout(300); if (await p.locator('.tour[open]').count()) await p.keyboard.press('Escape'); await p.waitForTimeout(700); };
+await open();
+const S = async () => { await p.waitForTimeout(150); return p.evaluate(async () => (await chrome.storage.local.get('state')).state); };
+const menu = async () => { await p.click('#engine'); await p.waitForSelector('.menu.engines [data-engine]'); };
+const in_ = (cat) => p.$$eval(`.menu.engines [aria-label="${cat}"] [data-engine]`, (l) => l.map((x) => x.dataset.engine));
+
+await menu(); ok('the new categories are in the menu', (await in_('3D models')).includes('sketchfab') && (await in_('Graphics and photos')).includes('freepik') && (await in_('Fonts and icons')).length === 5);
+await p.screenshot({ path: 'shots/v-sites.png' });
+// folding
+await p.click('.menu [aria-label="3D models"] .fold'); ok('a category folds', (await in_('3D models')).length === 0 && await p.locator('.menu.engines').isVisible());
+await p.keyboard.press('Escape'); await menu(); ok('and stays folded', (await in_('3D models')).length === 0);
+await p.click('.menu [aria-label="3D models"] .fold'); ok('and opens again', (await in_('3D models')).length === 12);
+
+// adding your own
+await p.click('.enghead >> text=Add a site');
+const field = (n) => p.locator('dialog label.field', { hasText: n }).locator('input, select');
+await field('Site name').fill('My Models'); await field('Link of the results').fill('https://models.test/search'); await p.click('dialog .btn.main');
+ok('a link without the word is explained', (await p.locator('dialog .err').textContent()).includes('marsa'));
+await field('Link of the results').fill('https://models.test/search?q=marsa'); await field('Category').selectOption(''); await p.fill('dialog [aria-label="Name of the new category"]', 'مواقعي');
+await p.screenshot({ path: 'shots/v-addsite.png' });
+const [tried] = await Promise.all([ctx.waitForEvent('page'), p.click('dialog >> text=Try it')]); await tried.waitForURL(/chair/); ok('Try it searches the site', tried.url() === 'https://models.test/search?q=chair', tried.url()); await tried.close(); await p.bringToFront();
+await p.click('dialog .btn.main'); let st = await S(); const mine = st.search.custom[0];
+ok('saved in a new category', mine?.url === 'https://models.test/search?q=%s' && mine.cat === 'مواقعي' && st.search.cats[0] === 'مواقعي', JSON.stringify(st.search));
+await menu(); ok('shown in the menu', (await in_('مواقعي')).join() === mine.id);
+await p.click(`[data-engine="${mine.id}"]`); await p.fill('#q', 'red chair'); await p.keyboard.press('Enter'); await p.waitForURL(/models\.test/); ok('searching goes there', p.url() === 'https://models.test/search?q=red%20chair', p.url());
+await open(); ok('the choice is kept', (await p.getAttribute('#engine', 'title')).includes('My Models'));
+
+// the list
+await menu(); await p.click('.enghead >> text=Edit list'); await p.waitForSelector('.englist details');
+const cat = (n) => p.locator(`.englist details[data-cat="${n}"]`);
+await cat('Ask AI').locator('summary').click(); await cat('Ask AI').locator('[data-row=claude] input').uncheck();
+ok('one site can be hidden', (await S()).search.hidden.join() === 'claude'); ok('the category stays open', await cat('Ask AI').getAttribute('open') !== null);
+await cat('Places and shopping').locator('summary').click(); await cat('Places and shopping').locator('[aria-label="Show Places and shopping"]').click();
+ok('a whole category can be hidden', (await S()).search.hidden.length === 5);
+await cat('3D models').locator('summary').click(); await cat('3D models').locator('[data-row=sketchfab] select').selectOption('مواقعي');
+ok('a built-in site can be moved', (await S()).search.moved.sketchfab === 'مواقعي');
+await p.screenshot({ path: 'shots/v-sitelist.png' });
+await p.fill('.englistbox [aria-label="New category"]', 'Printing'); await p.click('.englistbox >> text=Add category'); ok('a category can be added here', (await S()).search.cats.join() === 'مواقعي,Printing');
+await cat('مواقعي').locator('summary').click().catch(() => {}); if (await cat('مواقعي').getAttribute('open') === null) await cat('مواقعي').locator('summary').click();
+await cat('مواقعي').locator('[aria-label="Edit My Models"]').click(); await field('Site name').fill('Renamed'); await p.locator('dialog:not(.englistbox) .btn.main').click(); ok('your own site can be edited', (await S()).search.custom[0].name === 'Renamed');
+await cat('مواقعي').locator('[data-row=' + mine.id + '] input').uncheck(); st = await S(); ok('hiding the chosen site falls back to the browser', st.settings.engine === 'default' && st.settings.engines.join() === 'default');
+await cat('مواقعي').locator('text=Remove category').click(); st = await S(); ok('removing a category keeps the sites', st.search.custom[0].cat === 'My sites' && !st.search.moved.sketchfab && st.search.cats.join() === 'Printing', JSON.stringify(st.search));
+await p.click('.toast button'); st = await S(); ok('and can be undone', st.search.cats.includes('مواقعي') && st.search.custom[0].cat === 'مواقعي');
+if (await cat('مواقعي').getAttribute('open') === null) await cat('مواقعي').locator('summary').click();
+await cat('مواقعي').locator('[aria-label="Remove Renamed"]').click(); ok('your own site can be removed', (await S()).search.custom.length === 0);
+await p.keyboard.press('Escape'); await menu(); ok('hidden sites are not in the menu', !(await in_('Ask AI')).includes('claude') && await p.locator('.menu [aria-label="Places and shopping"]').count() === 0);
+await p.keyboard.press('Escape');
+await p.setViewportSize({ width: 390, height: 700 }); await menu(); ok('fits a narrow window', await p.$eval('.menu.engines', (m) => m.getBoundingClientRect().right <= innerWidth && m.scrollWidth <= m.clientWidth + 1)); await p.screenshot({ path: 'shots/v-sites-narrow.png' }); await p.click('.enghead >> text=Edit list'); await p.screenshot({ path: 'shots/v-sitelist-narrow.png' });
+
+ok('no errors', !errs.length, errs.join('\n'));
+await ctx.close(); fs.rmSync(dir, { recursive: true, force: true });
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED');

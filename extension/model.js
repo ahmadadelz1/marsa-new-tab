@@ -33,6 +33,38 @@ export const ENGINES = {
   amazon: ['Amazon', 'https://www.amazon.com/s?k=', 'amazon', 'Places and shopping'],
   amazoneg: ['Amazon Egypt', 'https://www.amazon.eg/s?k=', 'amazon', 'Places and shopping'],
   ebay: ['eBay', 'https://www.ebay.com/sch/i.html?_nkw=', 'ebay', 'Places and shopping'],
+  sketchfab: ['Sketchfab', 'https://sketchfab.com/search?type=models&q=', 'sketchfab', '3D models'],
+  thingiverse: ['Thingiverse', 'https://www.thingiverse.com/search?q=', 'thingiverse', '3D models'],
+  printables: ['Printables', 'https://www.printables.com/search/models?q=', 'printables', '3D models'],
+  makerworld: ['MakerWorld', 'https://makerworld.com/en/search/models?keyword=', 'makerworld', '3D models'],
+  thangs: ['Thangs', 'https://thangs.com/search/%s?scope=all', null, '3D models'],
+  cgtrader: ['CGTrader', 'https://www.cgtrader.com/3d-models?keywords=', 'cgtrader', '3D models'],
+  turbosquid: ['TurboSquid', 'https://www.turbosquid.com/Search/3D-Models?keyword=', 'turbosquid', '3D models'],
+  free3d: ['Free3D', 'https://free3d.com/3d-models/', null, '3D models'],
+  cults: ['Cults', 'https://cults3d.com/en/search?q=', null, '3D models'],
+  grabcad: ['GrabCAD', 'https://grabcad.com/library?query=', 'grabcad', '3D models'],
+  fab: ['Fab', 'https://www.fab.com/search?q=', null, '3D models'],
+  blenderkit: ['BlenderKit', 'https://www.blenderkit.com/asset-gallery?query=', 'blender', '3D models'],
+  polyhaven: ['Poly Haven', 'https://polyhaven.com/all?s=', 'polyhaven', '3D textures and HDRI'],
+  ambientcg: ['ambientCG', 'https://ambientcg.com/list?q=', null, '3D textures and HDRI'],
+  poliigon: ['Poliigon', 'https://www.poliigon.com/search?query=', null, '3D textures and HDRI'],
+  texturescom: ['Textures.com', 'https://www.textures.com/search?q=', null, '3D textures and HDRI'],
+  behance: ['Behance', 'https://www.behance.net/search/projects?search=', 'behance', 'Design inspiration'],
+  dribbble: ['Dribbble', 'https://dribbble.com/search/', 'dribbble', 'Design inspiration'],
+  artstation: ['ArtStation', 'https://www.artstation.com/search?query=', 'artstation', 'Design inspiration'],
+  freepik: ['Freepik', 'https://www.freepik.com/search?query=', 'freepik', 'Graphics and photos'],
+  vecteezy: ['Vecteezy', 'https://www.vecteezy.com/free-vector/', null, 'Graphics and photos'],
+  envato: ['Envato Elements', 'https://elements.envato.com/all-items/', 'envato', 'Graphics and photos'],
+  adobestock: ['Adobe Stock', 'https://stock.adobe.com/search?k=', 'adobe', 'Graphics and photos'],
+  shutterstock: ['Shutterstock', 'https://www.shutterstock.com/search/', 'shutterstock', 'Graphics and photos'],
+  unsplash: ['Unsplash', 'https://unsplash.com/s/photos/', 'unsplash', 'Graphics and photos'],
+  pexels: ['Pexels', 'https://www.pexels.com/search/', 'pexels', 'Graphics and photos'],
+  pixabay: ['Pixabay', 'https://pixabay.com/images/search/', 'pixabay', 'Graphics and photos'],
+  googlefonts: ['Google Fonts', 'https://fonts.google.com/?query=', 'googlefonts', 'Fonts and icons'],
+  dafont: ['DaFont', 'https://www.dafont.com/search.php?q=', null, 'Fonts and icons'],
+  flaticon: ['Flaticon', 'https://www.flaticon.com/search?word=', 'flaticon', 'Fonts and icons'],
+  icons8: ['Icons8', 'https://icons8.com/icons/set/', 'icons8', 'Fonts and icons'],
+  nounproject: ['Noun Project', 'https://thenounproject.com/search/icons/?q=', 'nounproject', 'Fonts and icons'],
 };
 export const WALLS = { dusk: 'Dusk', sinai: 'Desert', night: 'Night', sea: 'Sea', forest: 'Forest', slate: 'Slate' };
 export const COLORS = ['#c2503e', '#b5651d', '#8a7a1f', '#3f7d4e', '#1f7a80', '#2f6db3', '#5a57b8', '#8e4a94', '#4b5563'];
@@ -78,6 +110,47 @@ const HEX = /^#[0-9a-f]{6}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY = /^\d{4}-\d\d-\d\d$/, MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
 
+/* ---------- search sites: the built-in ones, your own, and how the list is arranged ---------- */
+export const CATEGORIES = ['Web', 'My sites', '3D models', '3D textures and HDRI', 'Design inspiration', 'Graphics and photos', 'Fonts and icons', 'Ask AI', 'Learn', 'Media and social', 'Places and shopping'];
+export const TEST_WORD = 'marsa';
+export const noSearch = () => ({ custom: [], cats: [], moved: {}, hidden: [], folded: [] });
+/** Every search site as id: [name, address, logo, category]. */
+export function allEngines(search) {
+  const out = {};
+  for (const [id, [name, url, logo, cat]] of Object.entries(ENGINES)) out[id] = [name, url, logo, search?.moved?.[id] ?? cat];
+  for (const c of search?.custom ?? []) out[c.id] = [c.name, c.url, null, c.cat];
+  return out;
+}
+export const searchUrl = (address, text) => (address.includes('%s') ? address.replaceAll('%s', () => encodeURIComponent(text)) : address + encodeURIComponent(text));
+const isTemplate = (v) => { if (typeof v !== 'string' || v.length > 800 || !v.includes('%s') || /\s/.test(v)) return false; try { return ['http:', 'https:'].includes(new URL(v.replaceAll('%s', 'x')).protocol); } catch { return false; } };
+/** Turns the address of a results page for the test word into one for any word, or null if the word is not in it. */
+export function templateFrom(text) {
+  let t = String(text ?? '').trim().replaceAll('%s', TEST_WORD);
+  if (!t || /\s/.test(t)) return null;
+  if (!/^https?:\/\//i.test(t)) t = 'https://' + t;
+  let u;
+  try { u = new URL(t); } catch { return null; }
+  if (!['http:', 'https:'].includes(u.protocol) || !u.hostname.includes('.')) return null;
+  const rest = u.href.slice(u.origin.length), out = u.origin + rest.replace(new RegExp(TEST_WORD, 'gi'), '%s');
+  return isTemplate(out) ? out : null;
+}
+function cleanSearch(raw) {
+  const s = noSearch(), list = (v) => (Array.isArray(v) ? v : []);
+  s.cats = [...new Set(list(raw?.cats).map((c) => str(c, 40).trim()))].filter((c) => c && !CATEGORIES.includes(c)).slice(0, 30);
+  const cats = [...CATEGORIES, ...s.cats], seen = new Set();
+  for (const c of list(raw?.custom).slice(0, 200)) {
+    const id = str(c?.id, 48), name = str(c?.name, 40).trim();
+    if (!/^c-[\w-]+$/.test(id) || seen.has(id) || !name || !isTemplate(c.url)) continue;
+    seen.add(id);
+    s.custom.push({ id, name, url: c.url, cat: cats.includes(c.cat) ? c.cat : 'My sites' });
+  }
+  for (const [id, cat] of Object.entries(raw?.moved ?? {})) if (Object.hasOwn(ENGINES, id) && id !== 'default' && cats.includes(cat) && cat !== ENGINES[id][3]) s.moved[id] = cat;
+  const known = allEngines(s);
+  s.hidden = [...new Set(list(raw?.hidden))].filter((id) => typeof id === 'string' && id !== 'default' && Object.hasOwn(known, id));
+  s.folded = [...new Set(list(raw?.folded))].filter((c) => cats.includes(c));
+  return s;
+}
+
 export function defaults() {
   return {
     v: 1, settings: { ...DEFAULT_SETTINGS, engines: ['default'] }, notes: '', todo: [], todoTitle: 'To-do', notesTitle: 'Notes', weather: null,
@@ -92,6 +165,7 @@ export function defaults() {
       { id: uid(), type: 'app', app: 'todo', name: 'To-do' },
       { id: uid(), type: 'app', app: 'notes', name: 'Notes' },
     ]],
+    search: noSearch(),
   };
 }
 
@@ -129,9 +203,6 @@ export function sanitize(raw) {
   if (w && str(w.name, 80).trim() && Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180) s.weather = { name: str(w.name, 80).trim(), lat: Number(w.lat), lon: Number(w.lon) };
   // Version 2.1 and earlier kept both on one side.
   if (['left', 'right'].includes(rs.sidebarSide) && !rs.todoSide) { s.settings.todoSide = rs.sidebarSide; s.settings.notesSide = rs.sidebarSide === 'left' ? 'right' : 'left'; }
-  // engine is the main one; engines is every one a search is sent to, main one first.
-  const many = Array.isArray(rs.engines) ? rs.engines.filter((e) => typeof e === 'string' && Object.hasOwn(ENGINES, e) && e !== s.settings.engine) : [];
-  s.settings.engines = [s.settings.engine, ...new Set(many)];
   if (rs.wall === 'custom' || Object.hasOwn(WALLS, rs.wall)) s.settings.wall = rs.wall;
   if (Array.isArray(raw?.todo)) s.todo = cleanTasks(raw.todo);
   const seen = new Set();
@@ -154,6 +225,12 @@ export function sanitize(raw) {
     return null;
   };
   if (Array.isArray(raw?.pages)) s.pages = raw.pages.filter(Array.isArray).map((p) => p.map((i) => item(i, false)).filter(Boolean));
+  s.search = cleanSearch(raw?.search);
+  // engine is the main one; engines is every one a search is sent to, main one first.
+  const known = allEngines(s.search), usable = (e) => typeof e === 'string' && Object.hasOwn(known, e) && !s.search.hidden.includes(e);
+  s.settings.engine = usable(rs.engine) ? rs.engine : 'default';
+  const many = Array.isArray(rs.engines) ? rs.engines.filter((e) => usable(e) && e !== s.settings.engine) : [];
+  s.settings.engines = [s.settings.engine, ...new Set(many)];
   return tidy(s);
 }
 

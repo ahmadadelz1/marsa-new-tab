@@ -12,7 +12,7 @@ import { readInfinity, countLinks, onlyNew } from './infinity.js';
 import { playSound } from './sound.js';
 import * as tasks from './tasksync.js';
 import { chime, isOwn, REMINDER_SOUNDS } from './chime.js';
-import { ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, SNOOZES, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
+import { allEngines, searchUrl, templateFrom, CATEGORIES, TEST_WORD, ENGINES, WALLS, FONTS, DATES, ANIMATIONS, OPENINGS, SIDES, RANGES, DEFAULT_SETTINGS, COLORS, uid, orderTasks, reminderAt, SNOOZES, defaults, sanitize, tidy, locate, move, cleanUrl, hostOf } from './model.js';
 import { findCity, current, failed, describe, weatherIcon } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
@@ -167,7 +167,7 @@ function render() {
   document.body.classList.toggle('no-labels', !s.showLabels);
   drawWeather();
   $('clock').hidden = !s.showClock; $('date').hidden = !s.showDate; $('search').hidden = !s.showSearch;
-  const picked = s.engines.map((k) => ENGINES[k][0]), more = picked.length - 1, lead = s.engine === 'default' ? 'the web' : picked[0];
+  const all = allEngines(state.search), picked = s.engines.map((k) => all[k][0]), more = picked.length - 1, lead = s.engine === 'default' ? 'the web' : picked[0];
   $('engine').replaceChildren(engineIcon(s.engine), ...(more ? [h('span', { class: 'badge' }, '+' + more)] : []));
   $('engine').title = `Searching with ${picked.join(', ')}. Click to change.`; $('engine').setAttribute('aria-label', `Search engine: ${picked.join(', ')}`);
   $('q').placeholder = more > 1 ? `Search ${lead} and ${more} more` : more ? `Search ${lead} and ${picked[1]}` : s.engine === 'default' ? 'Search the web or type an address' : `Search ${picked[0]} or type an address`;
@@ -1038,7 +1038,8 @@ function openSettings() {
       ...cityPicker(() => { for (const o of d.querySelectorAll('.opt')) if (o.textContent === 'Show weather beside the clock') o.querySelector('input').checked = true; }),
       h('p', { class: 'note' }, 'Current temperature in Celsius, updated every 30 minutes. Your city goes to ', h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noreferrer' }, 'Open-Meteo'), ', which provides the weather data. Nothing is sent while this is off.')),
     group('Date', false, toggle('showDate', 'Show date'), pick('dateStyle', 'Format', DATES), pick('dateFont', 'Font', FONTS, true), range('dateSize', 'Size', 11, 48), color('dateColor', 'Color')),
-    group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.')),
+    group('Search', false, toggle('showSearch', 'Show search bar'), h('p', { class: 'note' }, 'Click the icon in the search bar to change the search engine. Hold Ctrl and click to pick several, and each search opens all of them in new tabs.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => engineList() }, 'Edit search sites'))),
     group('Tasks and notes', false, (() => { const row = toggle('sidebar', 'Show beside the page'); row.querySelector('input').addEventListener('change', () => { Object.assign(s(), { todoClosed: false, notesClosed: false }); commit(); }); return row; })(), place('todoSide', 'Tasks'), place('notesSide', 'Notes'), pick('sidebarTop', 'On top when together', { todo: 'Tasks', notes: 'Notes' }), range('leftWidth', 'Left width', ...RANGES.leftWidth, 10), range('rightWidth', 'Right width', ...RANGES.rightWidth, 10),
       h('p', { class: 'note' }, 'Choose the same side to keep them together, different sides to separate them, or hide one. You can also drag the inner edge of a sidebar to resize it.'), h('h3', {}, 'Reminders'), toggle('notifyDue', 'Notify me on a task’s due day'), remindAt, ...reminderSound, allowBox, h('h3', {}, 'Google Tasks'), gtasks, h('h3', {}, 'Finishing tasks'), toggle('celebrate', 'Confetti for finished tasks'), toggle('sound', 'Sound for finished tasks'),
       (() => { const row = range('volume', 'Sound volume', 0, 100, 5); row.querySelector('input').addEventListener('change', () => playSound(false, s().volume)); return row; })()),
@@ -1198,15 +1199,147 @@ function tick() {
   $('ampm').textContent = get('dayPeriod');
   $('date').textContent = new Intl.DateTimeFormat('en-GB', DATES[s.dateStyle][1]).format(now);
 }
+/* ---------- search sites ---------- */
+const catsNow = () => [...CATEGORIES, ...state.search.cats];
+/** Keeps the chosen engines to ones that still exist and are shown. */
+function keepEngines() {
+  const s = state.settings, all = allEngines(state.search), left = s.engines.filter((k) => all[k] && !state.search.hidden.includes(k));
+  s.engines = left.length ? left : ['default']; s.engine = s.engines[0];
+}
+function engineMenu() {
+  document.querySelector('.menu')?.remove();
+  const r = $('search').getBoundingClientRect(), s = state.settings;
+  const cols = h('div', { class: 'cols' });
+  const mark = () => el.querySelectorAll('[data-engine]').forEach((b) => b.setAttribute('aria-checked', String(state.settings.engines.includes(b.dataset.engine))));
+  const choose = (k, many) => {
+    const s = state.settings;
+    if (!many) { s.engines = [k]; el.remove(); } else if (!s.engines.includes(k)) s.engines.push(k); else if (s.engines.length > 1) s.engines = s.engines.filter((x) => x !== k);
+    s.engine = s.engines[0]; commit(); if (many) mark(); else $('q').focus();
+  };
+  const draw = () => {
+    const all = allEngines(state.search), { hidden, folded } = state.search;
+    cols.replaceChildren(...catsNow().map((g) => {
+      const keys = Object.keys(all).filter((k) => all[k][3] === g && !hidden.includes(k)); if (!keys.length) return null;
+      const shut = folded.includes(g), used = keys.filter((k) => state.settings.engines.includes(k)).length;
+      return h('div', { class: 'grp', role: 'group', 'aria-label': g },
+        h('button', { type: 'button', class: 'fold', 'aria-expanded': String(!shut), onclick: () => {
+          state.search.folded = shut ? folded.filter((x) => x !== g) : [...folded, g]; save(); draw(); cols.querySelector(`[aria-label="${CSS.escape(g)}"] .fold`)?.focus();
+        } }, svg(UI.chevron), h('span', { class: 'nm', dir: 'auto' }, g), shut && h('span', { class: 'n' }, used ? `${used} of ${keys.length} on` : String(keys.length))),
+        ...(shut ? [] : keys.map((k) => h('button', { role: 'menuitemcheckbox', 'data-engine': k, onclick: (e) => choose(k, e.ctrlKey || e.metaKey) },
+          h('span', { class: 'chip' }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0]), h('span', { class: 'tick' }, svg(UI.check))))));
+    }).filter(Boolean));
+    mark();
+  };
+  const el = h('div', { class: 'menu engines', role: 'menu', popover: 'auto' },
+    h('div', { class: 'enghead' }, h('p', { class: 'hint' }, 'Hold Ctrl and click to search several at once.'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { el.remove(); editEngine(); } }, 'Add a site'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { el.remove(); engineList(); } }, 'Edit list')),
+    cols);
+  el.addEventListener('toggle', (e) => { if (e.newState === 'closed') el.remove(); });
+  document.body.append(el); el.showPopover(); draw();
+  el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = r.bottom + 8 + 'px'; el.style.maxHeight = innerHeight - r.bottom - 20 + 'px';
+}
+/** Adds a search site, or changes one of your own. */
+function editEngine(id, done) {
+  const old = id && state.search.custom.find((c) => c.id === id);
+  const err = h('p', { class: 'err', role: 'alert' });
+  const name = h('input', { type: 'text', dir: 'auto', maxlength: 40, value: old?.name ?? '', autocomplete: 'off', placeholder: 'My favourite site' });
+  const link = h('input', { type: 'text', value: old ? old.url.replaceAll('%s', TEST_WORD) : '', spellcheck: 'false', autocomplete: 'off', placeholder: `https://example.com/search?q=${TEST_WORD}`, oninput: () => { err.textContent = ''; } });
+  const fresh = h('input', { type: 'text', dir: 'auto', maxlength: 40, placeholder: 'Name of the new category', 'aria-label': 'Name of the new category', autocomplete: 'off', hidden: true });
+  const cat = h('select', { onchange: () => { fresh.hidden = cat.value !== ''; if (!fresh.hidden) fresh.focus(); } },
+    ...catsNow().map((c) => h('option', { value: c }, c)), h('option', { value: '' }, 'New category…'));
+  cat.value = old?.cat ?? 'My sites';
+  const read = () => {
+    const url = templateFrom(link.value);
+    if (!url) { err.textContent = link.value.trim() ? `This link doesn’t have the word “${TEST_WORD}” in it. Search the site for that word and copy the address of the results. Some sites don’t put the search in the address, and those can’t be added.` : 'Paste the link of the results page.'; link.focus(); }
+    return url;
+  };
+  const form = h('form', { onsubmit: (e) => {
+    e.preventDefault();
+    const url = read(); if (!url) return;
+    const title = name.value.trim() || hostOf(url), into = cat.value || fresh.value.trim().slice(0, 40);
+    if (!into) { err.textContent = 'Give the new category a name.'; fresh.focus(); return; }
+    if (!catsNow().includes(into)) state.search.cats.push(into);
+    const now = old && state.search.custom.find((c) => c.id === id);
+    if (now) Object.assign(now, { name: title, url, cat: into });
+    else state.search.custom.push({ id: 'c-' + uid(), name: title, url, cat: into });
+    state.search.folded = state.search.folded.filter((x) => x !== into);
+    d.close(); commit(); done?.(); toast(old ? 'Saved.' : `Added to ${into}.`);
+  } },
+  h('label', { class: 'field' }, h('span', {}, 'Site name'), name),
+  h('ol', { class: 'steps' }, h('li', {}, 'Open the site and search for the word ', h('b', {}, TEST_WORD), '.'), h('li', {}, 'Copy the address of the results page.'), h('li', {}, 'Paste it here.')),
+  h('label', { class: 'field' }, h('span', {}, 'Link of the results page'), link), err,
+  h('label', { class: 'field' }, h('span', {}, 'Category'), cat), fresh,
+  h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => { const url = read(); if (url) openUrl(searchUrl(url, 'chair'), true); } }, 'Try it'),
+    h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn main' }, old ? 'Save' : 'Add site')));
+  const d = dialog('', old ? 'Edit search site' : 'Add a search site', form);
+  name.focus();
+}
+/** Which sites and categories the search menu shows, and where each one sits. */
+function engineList() {
+  const body = h('div', { class: 'englist' });
+  const change = () => { keepEngines(); commit(); draw(); };
+  const undoable = (message, act) => {
+    const before = structuredClone({ search: state.search, engines: state.settings.engines });
+    act(); change();
+    toast(message, 'Undo', () => { state.search = before.search; state.settings.engines = before.engines; state.settings.engine = before.engines[0]; change(); });
+  };
+  const shown = (keys, on) => { const set = new Set(state.search.hidden); for (const k of keys) if (k !== 'default') set[on ? 'delete' : 'add'](k); state.search.hidden = [...set]; change(); };
+  const newCat = h('input', { type: 'text', dir: 'auto', maxlength: 40, placeholder: 'New category', 'aria-label': 'New category', autocomplete: 'off' });
+  const open = new Set(); // which categories are unfolded here
+  function draw() {
+    const all = allEngines(state.search), { hidden, cats } = state.search, top = body.closest('.dlg')?.scrollTop;
+    body.replaceChildren(...catsNow().map((g) => {
+      const keys = Object.keys(all).filter((k) => all[k][3] === g), own = cats.includes(g);
+      if (!keys.length && !own) return null;
+      const on = keys.filter((k) => !hidden.includes(k)).length;
+      const whole = h('input', { type: 'checkbox', 'aria-label': `Show ${g}`, checked: on > 0, onchange: () => shown(keys, whole.checked) });
+      whole.indeterminate = on > 0 && on < keys.length;
+      const box = h('details', { open: open.has(g), 'data-cat': g, ontoggle: () => { open[box.open ? 'add' : 'delete'](g); } },
+        h('summary', {}, h('span', { class: 'nm', dir: 'auto' }, g), h('span', { class: 'n' }, `${on} of ${keys.length} shown`)),
+        h('label', { class: 'eng all' }, whole, h('span', { class: 'nm' }, 'Show this category')),
+        ...keys.map((k) => {
+          const move = h('select', { 'aria-label': `Category of ${all[k][0]}`, onchange: () => {
+            const c = state.search.custom.find((x) => x.id === k);
+            if (c) c.cat = move.value; else if (move.value === ENGINES[k][3]) delete state.search.moved[k]; else state.search.moved[k] = move.value;
+            open.add(move.value); change();
+          } }, ...catsNow().map((c) => h('option', { value: c, selected: c === g }, c)));
+          return h('div', { class: 'eng', 'data-row': k }, h('label', {}, h('input', { type: 'checkbox', checked: !hidden.includes(k), disabled: k === 'default', onchange: (e) => shown([k], e.target.checked) }), h('span', { class: 'chip' }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0])),
+            k !== 'default' && move,
+            k.startsWith('c-') && h('button', { type: 'button', class: 'x', 'aria-label': `Edit ${all[k][0]}`, title: 'Edit', onclick: () => editEngine(k, draw) }, svg(UI.pen)),
+            k.startsWith('c-') && h('button', { type: 'button', class: 'x', 'aria-label': `Remove ${all[k][0]}`, title: 'Remove', onclick: () => undoable(`Removed ${all[k][0]}.`, () => { state.search.custom = state.search.custom.filter((c) => c.id !== k); state.search.hidden = state.search.hidden.filter((x) => x !== k); }) }, svg(UI.close)));
+        }),
+        own && h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => undoable(`Removed the category ${g}.`, () => {
+          // Its sites go back where they came from; your own go to "My sites".
+          const search = state.search;
+          search.cats = search.cats.filter((c) => c !== g); search.folded = search.folded.filter((c) => c !== g);
+          for (const c of search.custom) if (c.cat === g) c.cat = 'My sites';
+          for (const [k, c] of Object.entries(search.moved)) if (c === g) delete search.moved[k];
+        }) }, 'Remove category')));
+      return box;
+    }).filter(Boolean));
+    if (top) body.closest('.dlg').scrollTop = top;
+  }
+  const d = dialog('englistbox', 'Search sites',
+    h('p', { class: 'note' }, 'Untick what you don’t use. Open a category to pick single sites or move them to another category.'),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn main', onclick: () => editEngine(null, draw) }, 'Add a site')),
+    h('form', { class: 'row', onsubmit: (e) => {
+      e.preventDefault(); const c = newCat.value.trim().slice(0, 40); if (!c) return newCat.focus();
+      if (!catsNow().includes(c)) state.search.cats.push(c);
+      newCat.value = ''; open.add(c); change();
+    } }, newCat, h('button', { class: 'btn' }, 'Add category')),
+    body);
+  d.redraw = draw; draw();
+}
 function engineIcon(k) {
-  const [name, , slug] = ENGINES[k], i = ICONS[slug];
+  const [name, , slug] = allEngines(state.search)[k], i = ICONS[slug];
   const el = i ? svg(i[2]) : k === 'default' ? svg(UI.globe, true) : h('span', { class: 'el' }, name[0]);
   el.style.color = i ? i[1] : '#44546a';
   return el;
 }
 function searchIn(k, text, where) { // where: 'here', 'tab' or 'background'
   if (k === 'default') { chrome.search.query({ text, disposition: where === 'here' ? 'CURRENT_TAB' : 'NEW_TAB' }); return; }
-  openUrl(ENGINES[k][1] + encodeURIComponent(text), where !== 'here', where === 'background');
+  openUrl(searchUrl(allEngines(state.search)[k][1], text), where !== 'here', where === 'background');
 }
 $('search').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1217,25 +1350,6 @@ $('search').addEventListener('submit', (e) => {
   else if (engines.length === 1) searchIn(engines[0], text, newTab ? 'tab' : 'here');
   else { [...engines].sort((a) => (a === 'default' ? -1 : 1)).forEach((k) => searchIn(k, text, k === 'default' ? 'tab' : 'background')); $('q').select(); }
 });
-function engineMenu() {
-  document.querySelector('.menu')?.remove();
-  const r = $('search').getBoundingClientRect(), s = state.settings;
-  const groups = Object.groupBy(Object.keys(ENGINES), (k) => ENGINES[k][3]);
-  const mark = () => el.querySelectorAll('[data-engine]').forEach((b) => b.setAttribute('aria-checked', String(s.engines.includes(b.dataset.engine))));
-  const choose = (k, many) => {
-    if (!many) { s.engines = [k]; el.remove(); } else if (!s.engines.includes(k)) s.engines.push(k); else if (s.engines.length > 1) s.engines = s.engines.filter((x) => x !== k);
-    s.engine = s.engines[0]; commit(); if (many) mark(); else $('q').focus();
-  };
-  const el = h('div', { class: 'menu engines', role: 'menu', popover: 'auto' },
-    h('p', { class: 'hint' }, 'Hold Ctrl and click to search several at once.'),
-    h('div', { class: 'cols' }, Object.entries(groups).map(([g, keys]) => h('div', { class: 'grp', role: 'group', 'aria-label': g }, h('h4', {}, g), keys.map((k) => {
-      const icon = h('span', { class: 'chip' }, engineIcon(k));
-      return h('button', { role: 'menuitemcheckbox', 'data-engine': k, onclick: (e) => choose(k, e.ctrlKey || e.metaKey) }, icon, h('span', { class: 'nm' }, ENGINES[k][0]), h('span', { class: 'tick' }, svg(UI.check)));
-    })))));
-  el.addEventListener('toggle', (e) => { if (e.newState === 'closed') el.remove(); });
-  document.body.append(el); el.showPopover(); mark();
-  el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = r.bottom + 8 + 'px'; el.style.maxHeight = innerHeight - r.bottom - 20 + 'px';
-}
 $('engine').addEventListener('click', engineMenu);
 $('go').append(svg(UI.search)); $('add').append(svg(UI.plus)); $('settings').append(svg(UI.sliders, true));
 $('add').addEventListener('click', () => editLink());
