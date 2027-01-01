@@ -114,6 +114,21 @@ await rename('Two', () => p.keyboard.press('Escape'));
 await rename('Three', () => p.click('dialog.folderbox .x'));
 await openF(); await p.locator('.folderdlg .title').fill('Four'); await p.reload(); await p.waitForTimeout(900);
 
+// folder colors
+await seed(base());
+const color = () => p.evaluate(async () => (await chrome.storage.local.get('state')).state.pages[0][0].color ?? null);
+const bg = (sel) => p.$eval(sel, (el) => getComputedStyle(el).backgroundColor);
+const plain = await bg('.page.current .tile[data-id="F"] .face');
+await tile('F').click({ button: 'right' }); await p.click('.menu >> text=Color'); await p.screenshot({ path: 'shots/v-color-pick.png' }); await p.click('dialog [aria-label="Color 4"]'); await p.waitForTimeout(250);
+ok('a folder can be given a color from its menu', await color() === '#3f7d4e' && await bg('.page.current .tile[data-id="F"] .face') === 'rgb(63, 125, 78)', await color());
+await openF(); const tinted = await bg('dialog.folderbox'); await p.screenshot({ path: 'shots/v-color-open.png' });
+await p.click('dialog.folderbox .colorbtn'); await p.click('dialog [aria-label="No color"]'); await p.waitForTimeout(300);
+ok('the open folder takes the color too, and it can be removed there', await color() === null && await bg('dialog.folderbox') !== tinted && await p.locator('dialog.folderbox[open]').count() === 1, `${tinted} ${await bg('dialog.folderbox')}`);
+await p.click('dialog.folderbox .colorbtn'); await p.click('dialog [aria-label="Color 6"]'); await p.keyboard.press('Escape'); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(900);
+ok('the color stays after a reload', await color() === '#2f6db3' && await bg('.page.current .tile[data-id="F"] .face') === 'rgb(47, 109, 179)');
+ok('a folder without one looks as before', await bg('.page.current .tile[data-id="G"] .face') === plain);
+await p.screenshot({ path: 'shots/v-color-page.png' });
+
 ok('no errors', !errs.length, errs.join('\n'));
 await ctx.close(); fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED');

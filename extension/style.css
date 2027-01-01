@@ -108,6 +108,11 @@ input[type=text], textarea, select { width: 100%; padding: 9px 12px; border: 1px
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .sw { width: 26px; height: 26px; border-radius: 13px; } .sw[aria-pressed=true] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
 
+.colorbtn { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; flex: none; } .colorbtn:hover { background: #ffffff26; }
+.colorbtn span { width: 18px; height: 18px; border-radius: 9px; background: conic-gradient(#e25, #ea2, #4b5, #29d, #85c, #e25); }
+.swatches.big { gap: 12px; margin-top: 16px; } .swatches.big .sw { width: 34px; height: 34px; border-radius: 17px; }
+.sw.none { background: #ffffff38; position: relative; } .sw.none::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: var(--text); transform: rotate(-45deg); }
+input.sw.own { padding: 0; border: 2px dashed var(--muted); background: none; cursor: pointer; overflow: hidden; } input.sw.own::-webkit-color-swatch-wrapper { padding: 3px; } input.sw.own::-webkit-color-swatch { border: 0; border-radius: 20px; }
 .folderdlg { width: calc(var(--cols) * (var(--icon) + 36px) + 56px); max-width: calc(100vw - 32px); padding: 20px 28px 26px; }
 .folderdlg .label { color: var(--text); }
 .folderdlg .title { flex: 1; font-size: 20px; font-weight: 600; background: none; border-color: transparent; padding: 4px 8px; margin-left: -8px; }

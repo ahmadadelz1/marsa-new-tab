@@ -106,7 +106,11 @@ const glyphs = (t) => [...new Intl.Segmenter().segment(t)].map((x) => x.segment)
 const colorFor = (text) => COLORS[[...text].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % COLORS.length];
 
 function face(item, cls = 'face') {
-  if (item.type === 'folder') return h('span', { class: 'face folder' }, item.items.slice(0, 4).map((i) => face(i, 'mini')));
+  if (item.type === 'folder') {
+    const box = h('span', { class: 'face folder' }, item.items.slice(0, 4).map((i) => face(i, 'mini')));
+    if (item.color) box.style.background = item.color;
+    return box;
+  }
   const el = h('span', { class: cls });
   const paint = (bg) => { el.style.background = bg; el.style.color = inkFor(bg); };
   if (item.type === 'app') { paint(item.app === 'todo' ? '#2f6db3' : '#f3c64e'); el.append(svg(UI[item.app], true)); return el; }
@@ -301,6 +305,7 @@ function itemMenu(item, e, el) {
     item.type === 'folder' && ['Open all in new tabs', () => item.items.filter((i) => i.type === 'link').forEach((i) => chrome.tabs.create({ url: i.url, active: false }))],
     isLink && ['Edit', () => editLink(item.id)],
     item.type === 'folder' && ['Rename', () => openFolder(item.id, true)],
+    item.type === 'folder' && ['Color', () => folderColor(item.id)],
     at.folder && ['Take out of folder', () => { move(state, item.id, { kind: 'insert', id: at.folder.id, after: true }); commit(); refreshFolder(); }],
     !at.folder && at.page > 0 && ['Move to previous page', () => toPage(at.page - 1)],
     !at.folder && (at.page < state.pages.length - 1 || at.list.length > 1) && ['Move to next page', () => toPage(at.page + 1)],
@@ -356,6 +361,20 @@ function shrinkFolder(d, id) {
   d.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, pseudoElement: '::backdrop' });
   d.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .6 }, { transform: overIcon(d, id), opacity: 0 }], timing).finished.then(() => d.close(), () => {});
 }
+/** The opened folder takes its color, mixed with the panel so the names stay readable. */
+function tintFolder(d, color) { d.style.background = color ? `color-mix(in srgb, ${color} 55%, var(--panel))` : ''; }
+function folderColor(id) {
+  const at = locate(state, id);
+  if (!at) return;
+  const now = at.item.color ?? null;
+  const set = (color) => { const f = locate(state, id); if (f) { f.item.color = color; commit(); refreshFolder(); } };
+  const own = h('input', { type: 'color', class: 'sw own', 'aria-label': 'Any other color', title: 'Any other color', value: now ?? COLORS[5], oninput: () => set(own.value) });
+  const none = h('button', { type: 'button', class: 'sw none', 'aria-label': 'No color', title: 'No color', 'aria-pressed': String(!now), onclick: () => { set(null); d.close(); } });
+  const d = dialog('', 'Folder color', h('div', { class: 'swatches big' }, none, COLORS.map((c, i) => {
+    const b = h('button', { type: 'button', class: 'sw', 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(now === c), onclick: () => { set(c); d.close(); } });
+    b.style.background = c; return b;
+  }), own));
+}
 function openFolder(id, rename) {
   const at = locate(state, id);
   if (!at) return;
@@ -374,6 +393,7 @@ function openFolder(id, rename) {
     if (d.dataset.closing || !(outside || e.target.closest('.x'))) return;
     e.stopPropagation(); shrinkFolder(d, id);
   }, true);
+  d.querySelector('.head .x').before(h('button', { type: 'button', class: 'colorbtn', 'aria-label': 'Folder color', title: 'Folder color', onclick: (e) => { e.stopPropagation(); folderColor(id); } }, h('span', {})));
   refreshFolder();
   growFolder(d, id);
   if (rename) title.select(); else d.querySelector('.tile')?.focus({ focusVisible: false });
@@ -383,6 +403,7 @@ function refreshFolder() {
   if (!d) return;
   const at = openFolderId && locate(state, openFolderId);
   if (!at) { d.close(); return; }
+  tintFolder(d, at.item.color);
   d.querySelector('.grid').replaceChildren(...at.item.items.map(tile));
 }
 

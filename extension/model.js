@@ -230,7 +230,7 @@ export function sanitize(raw) {
     if (i.type === 'app' && Object.hasOwn(APPS, i.app)) return { id, type: 'app', app: i.app, name: str(i.name, 80) || APPS[i.app] };
     if (i.type === 'folder' && !inFolder && Array.isArray(i.items)) {
       const items = i.items.map((x) => item(x, true)).filter(Boolean);
-      return items.length ? { id, type: 'folder', name: str(i.name, 80) || 'Folder', items } : null;
+      return items.length ? { id, type: 'folder', name: str(i.name, 80) || 'Folder', color: HEX.test(i.color) ? i.color : null, items } : null;
     }
     return null;
   };
