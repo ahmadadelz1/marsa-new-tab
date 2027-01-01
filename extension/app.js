@@ -305,7 +305,7 @@ function itemMenu(item, e, el) {
   const toPage = (n) => { move(state, item.id, { kind: 'end', page: n }); page = locate(state, item.id).page; commit(); };
   menu(x, y, [
     isLink && ['Open in new tab', () => openUrl(item.url, true)],
-    item.type === 'folder' && ['Open all in new tabs', () => item.items.filter((i) => i.type === 'link').forEach((i) => chrome.tabs.create({ url: i.url, active: false }))],
+    item.type === 'folder' && ['Open all in new tabs', () => item.items.filter((i) => i.type === 'link').forEach((i) => openUrl(i.url, true, true))],
     isLink && ['Edit', () => editLink(item.id)],
     item.type === 'folder' && ['Rename', () => openFolder(item.id, true)],
     item.type === 'folder' && ['Color', () => folderColor(item.id)],
@@ -325,12 +325,15 @@ function remove(id) {
 }
 
 /* ---------- dialogs ---------- */
+let pressed = null; // where the last press began
+addEventListener('pointerdown', (e) => { pressed = e; }, true);
+/** A click beside a dialog, and not a press that began inside it, such as selecting text past its edge. */
+function besideDialog(d, e) {
+  const r = d.getBoundingClientRect(), out = (p) => p?.target === d && (p.clientX < r.left || p.clientX > r.right || p.clientY < r.top || p.clientY > r.bottom);
+  return out(e) && out(pressed);
+}
 function dialog(cls, title, ...body) {
-  const d = h('dialog', { class: cls, onclick: (e) => {
-    if (e.target !== d) return;
-    const r = d.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
-  }, onclose: () => d.remove() });
+  const d = h('dialog', { class: cls, onclick: (e) => { if (besideDialog(d, e)) d.close(); }, onclose: () => d.remove() });
   const head = h('div', { class: 'head' }, typeof title === 'string' ? h('h2', {}, title) : title,
     h('button', { class: 'x', type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, svg(UI.close)));
   if (typeof title === 'string') d.setAttribute('aria-label', title);
@@ -419,9 +422,7 @@ function openFolder(id, rename) {
   // The first Close, Esc or click outside plays the shrink; another one closes at once.
   d.addEventListener('cancel', (e) => { if (e.target === d && !d.dataset.closing) { e.preventDefault(); shrinkFolder(d, id); } });
   d.addEventListener('click', (e) => {
-    const r = d.getBoundingClientRect();
-    const outside = e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
-    if (d.dataset.closing || !(outside || e.target.closest('.x'))) return;
+    if (d.dataset.closing || !(besideDialog(d, e) || e.target.closest('.x'))) return;
     e.stopPropagation(); shrinkFolder(d, id);
   }, true);
   d.querySelector('.head .x').before(h('button', { type: 'button', class: 'colorbtn', 'aria-label': 'Folder color', title: 'Folder color', onclick: (e) => { e.stopPropagation(); folderColor(id); } }, h('span', {})));
@@ -806,7 +807,7 @@ function todoPanel(head) {
     if (!busy && (force === true || !list.querySelector('.taskmore')?.contains(document.activeElement))) list.replaceChildren(...state.todo.map(row));
     const done = state.todo.filter((t) => t.done).length;
     foot.replaceChildren(h('span', {}, state.todo.length ? `${done} of ${state.todo.length} done` : 'Nothing to do yet.'),
-      ...(done ? [h('button', { type: 'button', onclick: () => { const before = state.todo; state.todo = before.filter((t) => !t.done); change(); toast('Finished tasks cleared.', 'Undo', () => { state.todo = before; change(); }); } }, 'Clear finished')] : []));
+      ...(done ? [h('button', { type: 'button', onclick: () => { const before = state.todo; state.todo = before.filter((t) => !t.done); change(); toast('Finished tasks cleared.', 'Undo', () => { const now = new Map(state.todo.map((t) => [t.id, t])), had = new Set(before.map((t) => t.id)); state.todo = orderTasks([...before.map((t) => now.get(t.id) ?? t), ...state.todo.filter((t) => !had.has(t.id))]); change(); }); } }, 'Clear finished')] : []));
   };
   panels.add(el); el.redraw(); el.focusInput = () => input.focus();
   return el;
@@ -1302,7 +1303,8 @@ function engineMenu() {
   el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = r.bottom + 8 + 'px'; el.style.maxHeight = innerHeight - r.bottom - 20 + 'px';
 }
 const originOf = (url) => new URL(url.replaceAll('%s', '')).origin;
-const logoTried = new Set(); // one try per address in each tab
+const LOGO_WAIT = 3 * 24 * 3600e3; // a site that gave no logo is left alone for three days
+const logoBusy = new Set();
 async function smallPicture(src) {
   const img = new Image(); img.src = src; await img.decode();
   const c = h('canvas', { width: 64, height: 64 }), x = c.getContext('2d');
@@ -1310,21 +1312,26 @@ async function smallPicture(src) {
   return c.toDataURL('image/png');
 }
 /** Fetches the logo of each shown search site that only has a letter. Does nothing until the browser has your OK. */
-async function fillLogos(after) {
-  if (!await canDetect()) return;
-  const all = allEngines(state.search);
-  const todo = Object.keys(all).filter((k) => k !== 'default' && !ICONS[all[k][2]] && !state.search.icons[k] && !state.search.hidden.includes(k) && !logoTried.has(all[k][1]));
+async function fillLogos(after, again) {
+  if (!navigator.onLine || !await canDetect()) return;
+  const { logoTried = {} } = await chrome.storage.local.get('logoTried'), now = Date.now();
+  const all = allEngines(state.search), waiting = (url) => url !== again && now - (logoTried[url] ?? 0) < LOGO_WAIT;
+  const todo = Object.keys(all).filter((k) => k !== 'default' && !ICONS[all[k][2]] && !state.search.icons[k] && !state.search.hidden.includes(k) && !logoBusy.has(all[k][1]) && !waiting(all[k][1]));
+  if (!todo.length) return;
   let found = 0;
+  const failed = {};
   await Promise.all(todo.map(async (k) => {
-    const url = all[k][1]; logoTried.add(url);
+    const url = all[k][1]; logoBusy.add(url);
     try {
-      const { icon } = await detect(originOf(url) + '/'); if (!icon) return;
+      const { icon } = await detect(originOf(url) + '/');
+      if (!icon) { failed[url] = now; return; }
       const logo = await smallPicture(icon);
       if (allEngines(state.search)[k]?.[1] !== url) return; // removed or changed while we looked
       if (state.search.icons[k]) return; // you chose one meanwhile
       state.search.icons[k] = logo; found++;
-    } catch { /* keeps its letter */ }
+    } catch { failed[url] = now; /* keeps its letter */ } finally { logoBusy.delete(url); }
   }));
+  if (Object.keys(failed).length) await chrome.storage.local.set({ logoTried: { ...Object.fromEntries(Object.entries(logoTried).filter(([, at]) => now - at < LOGO_WAIT)), ...failed } });
   if (found) { commit(); after?.(); }
 }
 /** Gives any search site the logo you choose: an image link, a file, or back to its own. */
@@ -1349,7 +1356,7 @@ function editLogo(id, done) {
       try { await keep(await readPicture(f, 192, 'image/png', true)); } catch { err.textContent = 'That file could not be read as a picture.'; }
     }) }, 'Choose picture'),
     state.search.icons[id] && h('button', { type: 'button', class: 'btn', onclick: () => {
-      delete state.search.icons[id]; logoTried.delete(url); finish('Back to the site’s own logo.'); fillLogos(done);
+      delete state.search.icons[id]; finish('Back to the site’s own logo.'); fillLogos(done, url);
     } }, 'Use the site’s own logo')),
   h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn main' }, 'Use this link')));
   const d = dialog('', 'Change logo', form);
@@ -1469,9 +1476,8 @@ function engineList() {
       const keys = Object.keys(all).filter((k) => all[k][3] === g), own = cats.includes(g);
       if (!keys.length && !own) return null;
       const on = keys.filter((k) => !hidden.includes(k)).length;
-      const whole = h('input', { type: 'checkbox', 'aria-label': `Show ${g}`, checked: on > 0, onchange: () => shown(keys, whole.checked) });
+      const whole = h('input', { type: 'checkbox', 'aria-label': `Show ${g}`, checked: on > 0 && on === keys.length, onchange: () => shown(keys, whole.checked) });
       whole.indeterminate = on > 0 && on < keys.length; // one click then ticks them all
-      whole.indeterminate = on > 0 && on < keys.length;
       const box = h('details', { open: open.has(g), 'data-cat': g, ontoggle: () => { open[box.open ? 'add' : 'delete'](g); } },
         h('summary', {}, catGrab(g), h('span', { class: 'nm', dir: 'auto' }, g), h('span', { class: 'n' }, `${on} of ${keys.length} shown`)),
         h('label', { class: 'eng all' }, whole, h('span', { class: 'nm' }, 'Show this category')),
@@ -1525,11 +1531,13 @@ function searchIn(k, text, where) { // where: 'here', 'tab' or 'background'
   if (k === 'default') { chrome.search.query({ text, disposition: where === 'here' ? 'CURRENT_TAB' : 'NEW_TAB' }); return; }
   openUrl(searchUrl(allEngines(state.search)[k][1], text), where !== 'here', where === 'background');
 }
+// Looks like an address, but no site can end this way, so it is searched for: node.js, part.stl.
+const FILE_NAME = /^[^/:?#]+\.(js|jsx|ts|tsx|json|css|html?|php|cpp|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|svg|webp|psd|stl|obj|fbx|blend|step|stp|dxf|dwg|gcode|3mf|glb|gltf|exe|dll|msi|apk|rar|7z|mp[34]|wav)$/i;
 $('search').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('q').value.trim(), { engines, newTab } = state.settings;
   if (!text) return;
-  const url = cleanUrl(text);
+  const url = FILE_NAME.test(text) ? null : cleanUrl(text);
   if (url) openUrl(url, newTab);
   else if (engines.length === 1) searchIn(engines[0], text, newTab ? 'tab' : 'here');
   else { [...engines].sort((a) => (a === 'default' ? -1 : 1)).forEach((k) => searchIn(k, text, k === 'default' ? 'tab' : 'background')); $('q').select(); }
@@ -1586,7 +1594,7 @@ $('home').hidden = false;
 playIntro(state.settings.openAnim);
 setInterval(tick, 1000);
 // A notification about a task opens this page with the list showing.
-if (location.hash === '#tasks') { history.replaceState(null, '', location.pathname); if (!state.settings.sidebar) openTodo(); }
+if (location.hash === '#tasks') { history.replaceState(null, '', location.pathname); if (!isOpen('todo')) openTodo(); }
 // Google Tasks is checked when a page opens or comes back into view, and once a minute while it is showing.
 const askSync = () => { if (tasksLink?.on && !document.hidden) chrome.runtime.sendMessage({ type: 'tasks-sync' }).catch(() => {}); };
 // Using the new tab is a sign the reminder was noticed, so its sound stops.

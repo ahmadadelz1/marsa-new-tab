@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.30.0', items: [['Fixes', 'Selecting text past the edge of a window no longer closes it, names like node.js are searched, and there is more room for icons and pictures.']] },
   { version: '2.29.0', items: [['Preview folder colors', 'A color shows behind the window first. It is saved only when you press Done.']] },
   { version: '2.28.0', items: [['More folder colors', 'More swatches, plus a color wheel for the exact shade.']] },
   { version: '2.27.0', items: [['Folder colors', 'Right-click a folder and choose Color, or open it and press the color button.']] },

@@ -1,4 +1,4 @@
-MARSA NEW TAB 2.29.0
+MARSA NEW TAB 2.30.0
 
 INSTALL IN EDGE OR CHROME
 1. Keep this folder somewhere permanent. Edge runs the extension from here,

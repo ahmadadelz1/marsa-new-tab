@@ -64,6 +64,11 @@ Replaces the new tab page with a customizable start page showing the user's shor
 Saves the user's shortcuts, settings, to-do list and notes in the browser.
 ```
 
+### unlimitedStorage
+```
+Icons, the wallpaper picture and notes are kept in local extension storage. Many saved icons with a large wallpaper can pass the normal 10 MB limit, and saving would then fail.
+```
+
 ### search
 ```
 Sends what the user types in the search bar to the search engine their browser is set to.
