@@ -1313,21 +1313,40 @@ function editEngine(id, done) {
   const cat = h('select', { onchange: () => { fresh.hidden = cat.value !== ''; if (!fresh.hidden) fresh.focus(); } },
     ...catsNow().map((c) => h('option', { value: c }, c)), h('option', { value: '' }, 'New category…'));
   cat.value = old?.cat ?? 'My sites';
+  const logo = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'Leave empty to use the site’s own logo', oninput: () => { err.textContent = ''; } });
+  let busy = false;
   const read = () => {
     const url = templateFrom(link.value);
     if (!url) { err.textContent = link.value.trim() ? `This link doesn’t have the word “${TEST_WORD}” in it. Search the site for that word and copy the address of the results. Some sites don’t put the search in the address, and those can’t be added.` : 'Paste the link of the results page.'; link.focus(); }
     return url;
   };
-  const form = h('form', { onsubmit: (e) => {
+  const form = h('form', { onsubmit: async (e) => {
     e.preventDefault();
+    if (busy) return;
     const url = read(); if (!url) return;
     const title = name.value.trim() || hostOf(url), into = cat.value || fresh.value.trim().slice(0, 40);
     if (!into) { err.textContent = 'Give the new category a name.'; fresh.focus(); return; }
+    // A logo from your link is fetched first, so a bad link can be put right before anything is saved.
+    let picture = null;
+    if (logo.value.trim()) {
+      const u = cleanUrl(logo.value);
+      if (!u || !isWeb(u)) { err.textContent = 'The logo link must be the address of a picture, starting with https.'; logo.focus(); return; }
+      busy = true;
+      try {
+        if (!await allowDetect().catch(() => canDetect())) { err.textContent = 'The browser needs your OK before it can fetch the logo.'; return; }
+        err.textContent = 'Getting the logo…';
+        picture = await smallPicture(await pictureFrom(u));
+      } catch { err.textContent = 'The logo link did not give a picture. Use the address of the image itself, or leave it empty.'; logo.focus(); return; }
+      finally { busy = false; }
+      if (!d.open) return; // closed while we were fetching
+      err.textContent = '';
+    }
     if (!catsNow().includes(into)) state.search.cats.push(into);
     const now = old && state.search.custom.find((c) => c.id === id);
     if (now && originOf(now.url) !== originOf(url)) delete state.search.icons[id];
     if (now) Object.assign(now, { name: title, url, cat: into });
     else state.search.custom.push({ id: 'c-' + uid(), name: title, url, cat: into });
+    if (picture) state.search.icons[now ? id : state.search.custom.at(-1).id] = picture;
     state.search.folded = state.search.folded.filter((x) => x !== into);
     d.close(); commit(); done?.(); toast(old ? 'Saved.' : `Added to ${into}.`);
     // Asked here because the browser only allows the question right after a click.
@@ -1337,6 +1356,7 @@ function editEngine(id, done) {
   h('ol', { class: 'steps' }, h('li', {}, 'Open the site and search for the word ', h('b', {}, TEST_WORD), '.'), h('li', {}, 'Copy the address of the results page.'), h('li', {}, 'Paste it here.')),
   h('label', { class: 'field' }, h('span', {}, 'Link of the results page'), link), err,
   h('label', { class: 'field' }, h('span', {}, 'Category'), cat), fresh,
+  h('label', { class: 'field' }, h('span', {}, 'Logo image link (optional)'), logo),
   h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => { const url = read(); if (url) openUrl(searchUrl(url, 'chair'), true); } }, 'Try it'),
     h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn main' }, old ? 'Save' : 'Add site')));
   const d = dialog('', old ? 'Edit search site' : 'Add a search site', form);

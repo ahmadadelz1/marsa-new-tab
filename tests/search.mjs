@@ -133,6 +133,16 @@ await p.setViewportSize({ width: 390, height: 700 }); await menu(); ok('fits a n
   await q.screenshot({ path: 'shots/v-logo-list.png' });
   await q.click('[aria-label="Change the logo of Google"]'); await q.screenshot({ path: 'shots/v-logo-dialog.png' }); await q.click('text=Use the site’s own logo'); await until(async () => !await logoOf('google'));
   ok('its own logo can be put back', !await logoOf('google') && await q.locator('[data-row=google] img.logo').count() === 0 && await q.locator('[data-row=google] .chip svg').count() === 1);
+  // a logo link in the add and edit window
+  await q.click('.englistbox >> text=Add a site');
+  await q.getByLabel('Site name').fill('Red Site'); await q.getByLabel('Link of the results').fill('https://models.test/find?q=marsa');
+  await q.getByLabel('Logo image link').fill('https://models.test/'); await q.click('dialog >> text=Add site'); await until(async () => /did not give a picture/.test(await q.locator('dialog .err').last().textContent()));
+  ok('a bad logo link keeps the window open and saves nothing', (await state()).search.custom.length === 1);
+  await q.getByLabel('Logo image link').fill('https://models.test/mine.svg'); await q.screenshot({ path: 'shots/v-logo-add.png' }); await q.click('dialog >> text=Add site'); await until(async () => (await state()).search.custom.length === 2);
+  st = await state(); const red = st.search.custom[1], first = st.search.icons[id];
+  ok('a new site takes the logo from the link', st.search.icons[red?.id]?.startsWith('data:image/png') && st.search.icons[red.id] !== first);
+  await open('My sites'); await q.click('[aria-label="Edit My Models"]'); await q.getByLabel('Logo image link').fill('https://models.test/mine.svg'); await q.click('dialog >> text=Save'); await until(async () => await logoOf(id) !== first);
+  ok('and so does an edited one', await logoOf(id) === (await state()).search.icons[red.id]);
   await c.close(); fs.rmSync(dir2, { recursive: true, force: true });
 }
 ok('no errors', !errs.length, errs.join('\n'));
