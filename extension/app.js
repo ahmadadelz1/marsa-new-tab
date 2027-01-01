@@ -1269,10 +1269,39 @@ async function fillLogos(after) {
       const { icon } = await detect(originOf(url) + '/'); if (!icon) return;
       const logo = await smallPicture(icon);
       if (allEngines(state.search)[k]?.[1] !== url) return; // removed or changed while we looked
+      if (state.search.icons[k]) return; // you chose one meanwhile
       state.search.icons[k] = logo; found++;
     } catch { /* keeps its letter */ }
   }));
   if (found) { commit(); after?.(); }
+}
+/** Gives any search site the logo you choose: an image link, a file, or back to its own. */
+function editLogo(id, done) {
+  const [name, url] = allEngines(state.search)[id];
+  const err = h('p', { class: 'err', role: 'alert' }), preview = h('span', { class: 'chip big' }, engineIcon(id));
+  const link = h('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'https://example.com/logo.png', 'aria-label': 'Image link', oninput: () => { err.textContent = ''; } });
+  const finish = (message) => { d.close(); commit(); done?.(); toast(message); };
+  const keep = async (picture) => { state.search.icons[id] = await smallPicture(picture); finish('Logo changed.'); };
+  const form = h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    const u = cleanUrl(link.value);
+    if (!u || !isWeb(u)) { err.textContent = 'Paste the link of a picture, starting with https.'; link.focus(); return; }
+    if (!await allowDetect().catch(() => canDetect())) { err.textContent = 'The browser needs your OK before it can fetch a picture.'; return; }
+    err.textContent = 'Getting the picture…';
+    try { await keep(await pictureFrom(u)); } catch { err.textContent = 'That link did not give a picture. Use the address of the image itself.'; }
+  } },
+  h('div', { class: 'row' }, preview, h('span', { dir: 'auto' }, name)),
+  h('label', { class: 'field' }, h('span', {}, 'Image link'), link), err,
+  h('div', { class: 'row' },
+    h('button', { type: 'button', class: 'btn', onclick: () => pickFile('image/*', async (f) => {
+      try { await keep(await readPicture(f, 192, 'image/png', true)); } catch { err.textContent = 'That file could not be read as a picture.'; }
+    }) }, 'Choose picture'),
+    state.search.icons[id] && h('button', { type: 'button', class: 'btn', onclick: () => {
+      delete state.search.icons[id]; logoTried.delete(url); finish('Back to the site’s own logo.'); fillLogos(done);
+    } }, 'Use the site’s own logo')),
+  h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), h('button', { class: 'btn main' }, 'Use this link')));
+  const d = dialog('', 'Change logo', form);
+  link.focus();
 }
 /** Adds a search site, or changes one of your own. */
 function editEngine(id, done) {
@@ -1380,7 +1409,7 @@ function engineList() {
             if (c) c.cat = move.value; else if (move.value === ENGINES[k][3]) delete state.search.moved[k]; else state.search.moved[k] = move.value;
             open.add(move.value); change();
           } }, ...catsNow().map((c) => h('option', { value: c, selected: c === g }, c)));
-          return h('div', { class: 'eng', 'data-row': k }, siteGrab(k, all[k][0]), h('label', {}, h('input', { type: 'checkbox', checked: !hidden.includes(k), disabled: k === 'default', onchange: (e) => shown([k], e.target.checked) }), h('span', { class: 'chip' }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0])),
+          return h('div', { class: 'eng', 'data-row': k }, siteGrab(k, all[k][0]), h('label', {}, h('input', { type: 'checkbox', checked: !hidden.includes(k), disabled: k === 'default', onchange: (e) => shown([k], e.target.checked) }), k === 'default' ? h('span', { class: 'chip' }, engineIcon(k)) : h('button', { type: 'button', class: 'chip logobtn', 'aria-label': `Change the logo of ${all[k][0]}`, title: 'Change logo', onclick: (e) => { e.preventDefault(); editLogo(k, draw); } }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0])),
             k !== 'default' && move,
             k.startsWith('c-') && h('button', { type: 'button', class: 'x', 'aria-label': `Edit ${all[k][0]}`, title: 'Edit', onclick: () => editEngine(k, draw) }, svg(UI.pen)),
             k.startsWith('c-') && h('button', { type: 'button', class: 'x', 'aria-label': `Remove ${all[k][0]}`, title: 'Remove', onclick: () => undoable(`Removed ${all[k][0]}.`, () => { state.search.custom = state.search.custom.filter((c) => c.id !== k); state.search.hidden = state.search.hidden.filter((x) => x !== k); }) }, svg(UI.close)));
@@ -1398,7 +1427,7 @@ function engineList() {
     if (top) body.closest('.dlg').scrollTop = top;
   }
   const d = dialog('englistbox', 'Search sites',
-    h('p', { class: 'note' }, 'Untick what you don’t use. Open a category to pick single sites, drag categories and sites into your order, or move them to another category.'),
+    h('p', { class: 'note' }, 'Untick what you don’t use. Open a category to pick single sites, drag categories and sites into your order, or move them to another category. Click a logo to change it.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn main', onclick: () => editEngine(null, draw) }, 'Add a site')),
     h('form', { class: 'row', onsubmit: (e) => {
       e.preventDefault(); const c = newCat.value.trim().slice(0, 40); if (!c) return newCat.focus();

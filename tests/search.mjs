@@ -99,6 +99,7 @@ await p.setViewportSize({ width: 390, height: 700 }); await menu(); ok('fits a n
   await c.route(/^https?:/, (r) => {
     const u = new URL(r.request().url()); asked.push(u.href);
     if (u.hostname !== 'models.test' && u.hostname !== 'polyhaven.com') return r.abort();
+    if (u.pathname === '/mine.svg') return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#c22"/></svg>' });
     const head = { 'access-control-allow-origin': '*' };
     if (u.pathname === '/logo.svg') return r.fulfill({ headers: head, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#0a8"/><circle cx="64" cy="64" r="36" fill="#fff"/></svg>' });
     return r.fulfill({ headers: head, contentType: 'text/html', body: '<title>Models</title><link rel="icon" type="image/svg+xml" href="/logo.svg">' });
@@ -118,6 +119,20 @@ await p.setViewportSize({ width: 390, height: 700 }); await menu(); ok('fits a n
   ok('sites that already have a logo are not contacted', !asked.some((u) => /sketchfab|google\.com|youtube/.test(u)), asked.join(' '));
   await q.click(`[data-engine="${id}"]`); ok('the search box shows the logo', await q.locator('#engine img.logo').count() === 1);
   await q.click('#engine'); await q.screenshot({ path: 'shots/v-logos.png' });
+  // choosing a logo by link
+  await q.keyboard.press('Escape'); await q.click('#engine'); await q.click('.enghead >> text=Edit list');
+  const open = async (cat) => { const d = q.locator(`.englist details[data-cat="${cat}"]`); if (await d.getAttribute('open') === null) await d.locator('summary').click(); };
+  const logoOf = async (k) => (await state()).search.icons[k];
+  const until = async (fn) => { for (let n = 0; n < 40 && !await fn(); n++) await q.waitForTimeout(150); };
+  await open('Web'); await q.click('[aria-label="Change the logo of Google"]');
+  await q.getByLabel('Image link').fill('nonsense'); await q.click('text=Use this link'); ok('a bad link is refused', /starting with https/.test(await q.locator('dialog .err').last().textContent()));
+  await q.getByLabel('Image link').fill('https://models.test/'); await q.click('text=Use this link'); await until(async () => /did not give a picture/.test(await q.locator('dialog .err').last().textContent()));
+  ok('a page that is not a picture is refused', !await logoOf('google') && /did not give a picture/.test(await q.locator('dialog .err').last().textContent()));
+  await q.getByLabel('Image link').fill('https://models.test/mine.svg'); await q.click('text=Use this link'); await until(() => logoOf('google'));
+  ok('a built-in site takes the logo from your link', (await logoOf('google'))?.startsWith('data:image/png') && await q.locator('[data-row=google] img.logo').count() === 1);
+  await q.screenshot({ path: 'shots/v-logo-list.png' });
+  await q.click('[aria-label="Change the logo of Google"]'); await q.screenshot({ path: 'shots/v-logo-dialog.png' }); await q.click('text=Use the site’s own logo'); await until(async () => !await logoOf('google'));
+  ok('its own logo can be put back', !await logoOf('google') && await q.locator('[data-row=google] img.logo').count() === 0 && await q.locator('[data-row=google] .chip svg').count() === 1);
   await c.close(); fs.rmSync(dir2, { recursive: true, force: true });
 }
 ok('no errors', !errs.length, errs.join('\n'));

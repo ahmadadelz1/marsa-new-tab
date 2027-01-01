@@ -176,6 +176,7 @@ details[open] > summary::after { transform: rotate(-135deg); }
 .englist .eng.lifted { background: var(--raised); border-radius: 8px; box-shadow: 0 6px 18px #0007; position: relative; z-index: 1; } .englist .eng:hover > .grab, .englist summary:hover > .grab { opacity: 1; } .englist summary { gap: 10px; } .englist details.lifted { background: var(--raised); border-radius: 8px; box-shadow: 0 6px 18px #0007; position: relative; z-index: 1; }
 .menu .grphead { display: flex; align-items: center; gap: 4px; } .menu.engines .grphead .fold { flex: 1; min-width: 0; } .menu.engines .grphead .pickall { width: auto; flex: none; font-size: 12px; color: var(--accent); padding: 3px 7px; }
 #engine img.logo { width: 24px; height: 24px; border-radius: 6px; } .chip img.logo { width: 100%; height: 100%; border-radius: 8px; object-fit: contain; }
+.englist button.logobtn { border: 0; padding: 0; cursor: pointer; } .englist button.logobtn:hover { outline: 2px solid var(--accent); outline-offset: 1px; } .chip.big { width: 44px; height: 44px; border-radius: 12px; } .chip.big svg { width: 26px; height: 26px; }
 .steps { margin: 4px 0 12px; padding-inline-start: 20px; color: var(--muted); font-size: 14px; line-height: 1.6; }
 .menu.engines button { padding: 5px 8px; } .menu .nm { flex: 1; }
 .chip { width: 26px; height: 26px; border-radius: 8px; background: #fff; display: grid; place-items: center; flex: none; } .chip svg { width: 16px; height: 16px; } .chip .el { font-size: 14px; }
