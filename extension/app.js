@@ -366,28 +366,45 @@ function shrinkFolder(d, id) {
 }
 /** The opened folder takes its color, mixed with the panel so the names stay readable. */
 function tintFolder(d, color) { d.style.background = color ? `color-mix(in srgb, ${color} ${inkFor(color) === '#fff' ? 55 : 35}%, var(--panel))` : ''; }
+/** Picking only previews the color, behind this window; Done saves it, and closing any other way puts it back. */
 function folderColor(id) {
   const at = locate(state, id);
   if (!at) return;
-  const now = at.item.color ?? null;
-  // While the wheel is being moved only the colors change; it is saved when you let go.
+  const before = at.item.color ?? null;
+  let picked = before;
+  // The opened folder is the preview, so open it if it was chosen from the menu.
+  const opened = !document.querySelector('dialog.folderbox[open]');
+  if (opened) openFolder(id);
   const preview = (color) => {
     const box = document.querySelector('dialog.folderbox[open]'); if (box) tintFolder(box, color);
-    const face = $('track').querySelector(`.tile[data-id="${CSS.escape(id)}"] .face`); if (face) face.style.background = color;
+    const face = $('track').querySelector(`.tile[data-id="${CSS.escape(id)}"] .face`); if (face) face.style.background = color ?? '';
   };
-  const set = (color) => { const f = locate(state, id); if (f && f.item.color !== color) { f.item.color = color; commit(); refreshFolder(); } };
+  const choose = (color) => {
+    picked = color; preview(color);
+    for (const b of swatches.children) b.setAttribute('aria-pressed', String((b.dataset.color || null) === color));
+  };
   const swatch = (c, i) => {
-    const b = h('button', { type: 'button', class: 'sw', 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(now === c), onclick: () => { set(c); d.close(); } });
+    const b = h('button', { type: 'button', class: 'sw', 'data-color': c, 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(before === c), onclick: () => { choose(c); redrawWheel(); } });
     b.style.background = c; return b;
   };
-  const none = h('button', { type: 'button', class: 'sw none', 'aria-label': 'No color', title: 'No color', 'aria-pressed': String(!now), onclick: () => { set(null); d.close(); } });
+  const none = h('button', { type: 'button', class: 'sw none', 'aria-label': 'No color', title: 'No color', 'aria-pressed': String(!before), onclick: () => { choose(null); redrawWheel(); } });
+  const swatches = h('div', { class: 'swatches big' }, none, [...COLORS, ...MORE_COLORS].map(swatch));
+  const wheel = () => colorWheel(h, picked ?? COLORS[5], (c) => { picked = c; preview(c); }, choose);
+  const redrawWheel = () => d.querySelector('.wheel')?.replaceWith(wheel());
   const more = h('button', { type: 'button', class: 'btn', 'aria-expanded': 'false', onclick: () => {
     const open = d.querySelector('.wheel');
-    if (open) open.remove(); else more.parentElement.after(colorWheel(h, locate(state, id)?.item.color ?? COLORS[5], preview, set));
+    if (open) open.remove(); else more.parentElement.after(wheel());
     more.setAttribute('aria-expanded', String(!open));
   } }, h('span', { class: 'rainbow' }), 'Color wheel');
-  const d = dialog('colorbox', 'Folder color', h('div', { class: 'swatches big' }, none, [...COLORS, ...MORE_COLORS].map(swatch)),
-    h('div', { class: 'row' }, more), h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn main', onclick: () => d.close() }, 'Done')));
+  const done = () => { const f = locate(state, id); if (f && (f.item.color ?? null) !== picked) { f.item.color = picked; commit(); } d.close(); };
+  const d = dialog('colorbox', 'Folder color', swatches, h('div', { class: 'row' }, more),
+    h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), h('button', { type: 'button', class: 'btn main', onclick: done }, 'Done')));
+  d.addEventListener('close', () => {
+    preview(locate(state, id)?.item.color ?? null); // what was saved, which is the old color unless Done was pressed
+    refreshFolder();
+    const box = document.querySelector('dialog.folderbox[open]');
+    if (opened && box) shrinkFolder(box, id);
+  });
 }
 function openFolder(id, rename) {
   const at = locate(state, id);

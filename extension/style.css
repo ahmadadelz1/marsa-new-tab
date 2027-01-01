@@ -112,6 +112,7 @@ input[type=text], textarea, select { width: 100%; padding: 9px 12px; border: 1px
 .colorbtn span { width: 18px; height: 18px; border-radius: 9px; background: conic-gradient(#e25, #ea2, #4b5, #29d, #85c, #e25); }
 .swatches.big { gap: 12px; margin-top: 16px; } .swatches.big .sw { width: 34px; height: 34px; border-radius: 17px; }
 .sw.none { background: #ffffff38; position: relative; } .sw.none::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: var(--text); transform: rotate(-45deg); }
+dialog.colorbox::backdrop { background: none; } /* so the color behind shows as it really is */
 .colorbox .dlg { width: 400px; max-width: 100%; } .colorbox .btn { display: inline-flex; align-items: center; gap: 8px; } .colorbox .row { margin-top: 14px; }
 .rainbow { width: 16px; height: 16px; border-radius: 8px; background: conic-gradient(#e25, #ea2, #4b5, #29d, #85c, #e25); }
 .wheel { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; } .wheel .disc { position: relative; width: 220px; height: 220px; align-self: center; border-radius: 50%; cursor: crosshair; touch-action: none; }
