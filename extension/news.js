@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.28.0', items: [['More folder colors', 'More swatches, plus a color wheel for the exact shade.']] },
   { version: '2.27.0', items: [['Folder colors', 'Right-click a folder and choose Color, or open it and press the color button.']] },
   { version: '2.26.0', items: [['Logo link when adding a site', 'The add and edit window for a search site now takes a logo image link.']] },
   { version: '2.25.0', items: [['Your own logos', 'In Edit list, click a site’s logo to change it with an image link.']] },

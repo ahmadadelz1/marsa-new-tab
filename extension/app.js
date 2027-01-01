@@ -1,5 +1,6 @@
 import { ICONS, HOSTS } from './icons.js';
 import { canDetect, allowDetect, stopDetect, detect, pictureFrom } from './detect.js';
+import { colorWheel } from './wheel.js';
 import * as drive from './drive.js';
 import * as google from './gdrive.js';
 import { SUGGESTIONS } from './suggestions.js';
@@ -103,6 +104,8 @@ function inkFor(hex) {
   return .2126 * r + .7152 * g + .0722 * b > .55 ? '#1b1b1b' : '#fff';
 }
 const glyphs = (t) => [...new Intl.Segmenter().segment(t)].map((x) => x.segment);
+// Extra choices for folders, after the ones icons use.
+const MORE_COLORS = ['#e5484d', '#f76b15', '#f5b700', '#99c11c', '#30a46c', '#12a594', '#05a2c2', '#3e8ef7', '#3e4cc4', '#8e4ec6', '#d6409f', '#f2789f', '#7c5a43', '#1f2937', '#9aa4b2'];
 const colorFor = (text) => COLORS[[...text].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % COLORS.length];
 
 function face(item, cls = 'face') {
@@ -362,18 +365,29 @@ function shrinkFolder(d, id) {
   d.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .6 }, { transform: overIcon(d, id), opacity: 0 }], timing).finished.then(() => d.close(), () => {});
 }
 /** The opened folder takes its color, mixed with the panel so the names stay readable. */
-function tintFolder(d, color) { d.style.background = color ? `color-mix(in srgb, ${color} 55%, var(--panel))` : ''; }
+function tintFolder(d, color) { d.style.background = color ? `color-mix(in srgb, ${color} ${inkFor(color) === '#fff' ? 55 : 35}%, var(--panel))` : ''; }
 function folderColor(id) {
   const at = locate(state, id);
   if (!at) return;
   const now = at.item.color ?? null;
-  const set = (color) => { const f = locate(state, id); if (f) { f.item.color = color; commit(); refreshFolder(); } };
-  const own = h('input', { type: 'color', class: 'sw own', 'aria-label': 'Any other color', title: 'Any other color', value: now ?? COLORS[5], oninput: () => set(own.value) });
-  const none = h('button', { type: 'button', class: 'sw none', 'aria-label': 'No color', title: 'No color', 'aria-pressed': String(!now), onclick: () => { set(null); d.close(); } });
-  const d = dialog('', 'Folder color', h('div', { class: 'swatches big' }, none, COLORS.map((c, i) => {
+  // While the wheel is being moved only the colors change; it is saved when you let go.
+  const preview = (color) => {
+    const box = document.querySelector('dialog.folderbox[open]'); if (box) tintFolder(box, color);
+    const face = $('track').querySelector(`.tile[data-id="${CSS.escape(id)}"] .face`); if (face) face.style.background = color;
+  };
+  const set = (color) => { const f = locate(state, id); if (f && f.item.color !== color) { f.item.color = color; commit(); refreshFolder(); } };
+  const swatch = (c, i) => {
     const b = h('button', { type: 'button', class: 'sw', 'aria-label': `Color ${i + 1}`, 'aria-pressed': String(now === c), onclick: () => { set(c); d.close(); } });
     b.style.background = c; return b;
-  }), own));
+  };
+  const none = h('button', { type: 'button', class: 'sw none', 'aria-label': 'No color', title: 'No color', 'aria-pressed': String(!now), onclick: () => { set(null); d.close(); } });
+  const more = h('button', { type: 'button', class: 'btn', 'aria-expanded': 'false', onclick: () => {
+    const open = d.querySelector('.wheel');
+    if (open) open.remove(); else more.parentElement.after(colorWheel(h, locate(state, id)?.item.color ?? COLORS[5], preview, set));
+    more.setAttribute('aria-expanded', String(!open));
+  } }, h('span', { class: 'rainbow' }), 'Color wheel');
+  const d = dialog('colorbox', 'Folder color', h('div', { class: 'swatches big' }, none, [...COLORS, ...MORE_COLORS].map(swatch)),
+    h('div', { class: 'row' }, more), h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn main', onclick: () => d.close() }, 'Done')));
 }
 function openFolder(id, rename) {
   const at = locate(state, id);

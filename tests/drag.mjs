@@ -127,6 +127,22 @@ ok('the open folder takes the color too, and it can be removed there', await col
 await p.click('dialog.folderbox .colorbtn'); await p.click('dialog [aria-label="Color 6"]'); await p.keyboard.press('Escape'); await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(900);
 ok('the color stays after a reload', await color() === '#2f6db3' && await bg('.page.current .tile[data-id="F"] .face') === 'rgb(47, 109, 179)');
 ok('a folder without one looks as before', await bg('.page.current .tile[data-id="G"] .face') === plain);
+// the color wheel
+const pick = async () => { await tile('F').click({ button: 'right' }); await p.click('.menu >> text=Color'); };
+await pick(); ok('there are more colors to pick', await p.locator('dialog .swatches .sw').count() === 25);
+await p.click('dialog >> text=Color wheel'); const disc = await p.locator('.wheel .disc').boundingBox();
+const mid = [disc.x + disc.width / 2, disc.y + disc.height / 2];
+await p.mouse.move(...mid); await p.mouse.down(); await p.mouse.move(mid[0] + disc.width / 2 + 20, mid[1], { steps: 8 });
+ok('the folder shows the color while you move, before it is saved', await color() === '#2f6db3' && await bg('.page.current .tile[data-id="F"] .face') !== 'rgb(47, 109, 179)');
+await p.mouse.up(); await p.waitForTimeout(300);
+const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+let [r, g, b] = rgbOf(await color());
+ok('the edge to the right is pure red at that brightness', r > 150 && g < 8 && b < 8, await color());
+await p.locator('.wheel [aria-label="Brightness"]').fill('100'); await p.waitForTimeout(300); ok('brightness changes it', (await color()) === '#ff0000', await color());
+await p.locator('.wheel .disc').focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(250); ok('arrow keys move around the wheel', (await color()) === '#ff1100', await color());
+await p.fill('.wheel .hex', '12ab9f'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+ok('an exact color code can be typed', await color() === '#12ab9f' && await bg('.page.current .tile[data-id="F"] .face') === 'rgb(18, 171, 159)', await color());
+await p.screenshot({ path: 'shots/v-wheel.png' }); await p.click('dialog >> text=Done');
 await p.screenshot({ path: 'shots/v-color-page.png' });
 
 ok('no errors', !errs.length, errs.join('\n'));
