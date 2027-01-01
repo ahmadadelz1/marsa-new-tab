@@ -28,6 +28,14 @@ const in_ = (cat) => p.$$eval(`.menu.engines [aria-label="${cat}"] [data-engine]
 await menu(); ok('the new categories are in the menu', (await in_('3D models')).includes('sketchfab') && (await in_('Graphics and photos')).includes('freepik') && (await in_('Fonts and icons')).length === 5);
 await p.screenshot({ path: 'shots/v-sites.png' });
 // folding
+{
+  const chosen = async () => (await S()).settings.engines, all = await in_('3D models'), btn = '.menu [aria-label="3D models"] .pickall';
+  await p.click(btn); ok('a whole category can be selected at once', (await chosen()).join() === all.join() && await p.locator('.menu.engines').isVisible() && await p.$$eval('.menu [aria-label="3D models"] [aria-checked=true]', (l) => l.length) === all.length, (await chosen()).join());
+  await p.screenshot({ path: 'shots/v-pickall.png' });
+  await p.click('.menu [aria-label="Fonts and icons"] .pickall', { modifiers: ['Control'] }); ok('Ctrl adds another category', (await chosen()).length > all.length && (await chosen())[0] === all[0]);
+  await p.click('.menu [aria-label="Fonts and icons"] .pickall'); ok('Clear removes just that category', (await chosen()).join() === all.join());
+  await p.click(btn); ok('clearing the last one goes back to the web', (await chosen()).join() === 'default');
+}
 await p.click('.menu [aria-label="3D models"] .fold'); ok('a category folds', (await in_('3D models')).length === 0 && await p.locator('.menu.engines').isVisible());
 await p.keyboard.press('Escape'); await menu(); ok('and stays folded', (await in_('3D models')).length === 0);
 await p.click('.menu [aria-label="3D models"] .fold'); ok('and opens again', (await in_('3D models')).length === 12);

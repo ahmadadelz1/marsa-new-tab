@@ -1221,10 +1221,19 @@ function engineMenu() {
     cols.replaceChildren(...catsNow().map((g) => {
       const keys = Object.keys(all).filter((k) => all[k][3] === g && !hidden.includes(k)); if (!keys.length) return null;
       const shut = folded.includes(g), used = keys.filter((k) => state.settings.engines.includes(k)).length;
+      // Picks the whole category to search at once; Ctrl adds it to what is already picked.
+      const every = used === keys.length;
+      const pick = (e) => {
+        const s = state.settings, add = e.ctrlKey || e.metaKey;
+        const next = every ? s.engines.filter((k) => !keys.includes(k)) : [...new Set([...(add ? s.engines : []), ...keys])];
+        s.engines = next.length ? next : ['default']; s.engine = s.engines[0]; commit(); draw();
+        cols.querySelector(`[aria-label="${CSS.escape(g)}"] .pickall`)?.focus();
+      };
       return h('div', { class: 'grp', role: 'group', 'aria-label': g },
-        h('button', { type: 'button', class: 'fold', 'aria-expanded': String(!shut), onclick: () => {
+        h('div', { class: 'grphead' }, h('button', { type: 'button', class: 'fold', 'aria-expanded': String(!shut), onclick: () => {
           state.search.folded = shut ? folded.filter((x) => x !== g) : [...folded, g]; save(); draw(); cols.querySelector(`[aria-label="${CSS.escape(g)}"] .fold`)?.focus();
         } }, svg(UI.chevron), h('span', { class: 'nm', dir: 'auto' }, g), shut && h('span', { class: 'n' }, used ? `${used} of ${keys.length} on` : String(keys.length))),
+          keys.length > 1 && h('button', { type: 'button', class: 'pickall', 'aria-label': `${every ? 'Clear' : 'Select all in'} ${g}`, onclick: pick }, every ? 'Clear' : 'Select all')),
         ...(shut ? [] : keys.map((k) => h('button', { role: 'menuitemcheckbox', 'data-engine': k, onclick: (e) => choose(k, e.ctrlKey || e.metaKey) },
           h('span', { class: 'chip' }, engineIcon(k)), h('span', { class: 'nm', dir: 'auto' }, all[k][0]), h('span', { class: 'tick' }, svg(UI.check))))));
     }).filter(Boolean));
@@ -1331,6 +1340,7 @@ function engineList() {
       if (!keys.length && !own) return null;
       const on = keys.filter((k) => !hidden.includes(k)).length;
       const whole = h('input', { type: 'checkbox', 'aria-label': `Show ${g}`, checked: on > 0, onchange: () => shown(keys, whole.checked) });
+      whole.indeterminate = on > 0 && on < keys.length; // one click then ticks them all
       whole.indeterminate = on > 0 && on < keys.length;
       const box = h('details', { open: open.has(g), 'data-cat': g, ontoggle: () => { open[box.open ? 'add' : 'delete'](g); } },
         h('summary', {}, catGrab(g), h('span', { class: 'nm', dir: 'auto' }, g), h('span', { class: 'n' }, `${on} of ${keys.length} shown`)),

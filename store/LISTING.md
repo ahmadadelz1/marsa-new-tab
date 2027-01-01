@@ -30,7 +30,7 @@ SEARCH
 • Uses the search engine your browser is set to
 • Or pick from 60 others, including 3D model, texture, design, graphics, font and icon sites
 • Search several at once with Ctrl+click
-• Add your own search sites and categories, arrange them in your order, and hide what you don't use
+• Add your own search sites and categories, arrange them in your order, search a whole group at once, and hide what you don't use
 
 TASKS AND NOTES
 • A to-do list and notes beside the page, on either side or hidden
