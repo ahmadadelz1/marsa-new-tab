@@ -1246,7 +1246,33 @@ function engineMenu() {
     cols);
   el.addEventListener('toggle', (e) => { if (e.newState === 'closed') el.remove(); });
   document.body.append(el); el.showPopover(); draw();
+  fillLogos(() => { if (el.isConnected) draw(); });
   el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = r.bottom + 8 + 'px'; el.style.maxHeight = innerHeight - r.bottom - 20 + 'px';
+}
+const originOf = (url) => new URL(url.replaceAll('%s', '')).origin;
+const logoTried = new Set(); // one try per address in each tab
+async function smallPicture(src) {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = h('canvas', { width: 64, height: 64 }), x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, 64, 64);
+  return c.toDataURL('image/png');
+}
+/** Fetches the logo of each shown search site that only has a letter. Does nothing until the browser has your OK. */
+async function fillLogos(after) {
+  if (!await canDetect()) return;
+  const all = allEngines(state.search);
+  const todo = Object.keys(all).filter((k) => k !== 'default' && !ICONS[all[k][2]] && !state.search.icons[k] && !state.search.hidden.includes(k) && !logoTried.has(all[k][1]));
+  let found = 0;
+  await Promise.all(todo.map(async (k) => {
+    const url = all[k][1]; logoTried.add(url);
+    try {
+      const { icon } = await detect(originOf(url) + '/'); if (!icon) return;
+      const logo = await smallPicture(icon);
+      if (allEngines(state.search)[k]?.[1] !== url) return; // removed or changed while we looked
+      state.search.icons[k] = logo; found++;
+    } catch { /* keeps its letter */ }
+  }));
+  if (found) { commit(); after?.(); }
 }
 /** Adds a search site, or changes one of your own. */
 function editEngine(id, done) {
@@ -1270,10 +1296,13 @@ function editEngine(id, done) {
     if (!into) { err.textContent = 'Give the new category a name.'; fresh.focus(); return; }
     if (!catsNow().includes(into)) state.search.cats.push(into);
     const now = old && state.search.custom.find((c) => c.id === id);
+    if (now && originOf(now.url) !== originOf(url)) delete state.search.icons[id];
     if (now) Object.assign(now, { name: title, url, cat: into });
     else state.search.custom.push({ id: 'c-' + uid(), name: title, url, cat: into });
     state.search.folded = state.search.folded.filter((x) => x !== into);
     d.close(); commit(); done?.(); toast(old ? 'Saved.' : `Added to ${into}.`);
+    // Asked here because the browser only allows the question right after a click.
+    allowDetect().catch(() => false).then(() => fillLogos(done)); // fillLogos itself checks for the OK
   } },
   h('label', { class: 'field' }, h('span', {}, 'Site name'), name),
   h('ol', { class: 'steps' }, h('li', {}, 'Open the site and search for the word ', h('b', {}, TEST_WORD), '.'), h('li', {}, 'Copy the address of the results page.'), h('li', {}, 'Paste it here.')),
@@ -1377,10 +1406,16 @@ function engineList() {
       newCat.value = ''; open.add(c); change();
     } }, newCat, h('button', { class: 'btn' }, 'Add category')),
     body);
-  d.redraw = draw; draw();
+  d.redraw = draw; draw(); fillLogos(draw);
+  // Without your OK nothing is fetched; this is where to give it.
+  canDetect().then((yes) => { if (!yes) body.before(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: async (e) => {
+    const row = e.currentTarget.parentElement;
+    if (await allowDetect().catch(() => false)) { row.remove(); fillLogos(draw); }
+  } }, 'Get site logos'), h('span', { class: 'note' }, 'Your browser will ask you to allow this once.'))); });
 }
 function engineIcon(k) {
-  const [name, , slug] = allEngines(state.search)[k], i = ICONS[slug];
+  const [name, , slug] = allEngines(state.search)[k], i = ICONS[slug], logo = state.search.icons[k];
+  if (logo) return h('img', { class: 'logo', src: logo, alt: '', draggable: 'false' });
   const el = i ? svg(i[2]) : k === 'default' ? svg(UI.globe, true) : h('span', { class: 'el' }, name[0]);
   el.style.color = i ? i[1] : '#44546a';
   return el;

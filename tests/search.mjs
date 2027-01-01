@@ -91,6 +91,35 @@ await p.keyboard.press('Escape'); await menu(); ok('the menu lists categories in
 await p.keyboard.press('Escape');
 await p.setViewportSize({ width: 390, height: 700 }); await menu(); ok('fits a narrow window', await p.$eval('.menu.engines', (m) => m.getBoundingClientRect().right <= innerWidth && m.scrollWidth <= m.clientWidth + 1)); await p.screenshot({ path: 'shots/v-sites-narrow.png' }); await p.click('.enghead >> text=Edit list'); await p.screenshot({ path: 'shots/v-sitelist-narrow.png' });
 
+// logos, with the copy that already has permission to read sites
+{
+  const ext2 = path.resolve('.granted'), dir2 = fs.mkdtempSync(os.tmpdir() + '/l-');
+  const c = await chromium.launchPersistentContext(dir2, { executablePath: process.env.CH, headless: true, viewport: { width: 1440, height: 860 }, args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${ext2}`, `--load-extension=${ext2}`] });
+  const asked = [];
+  await c.route(/^https?:/, (r) => {
+    const u = new URL(r.request().url()); asked.push(u.href);
+    if (u.hostname !== 'models.test' && u.hostname !== 'polyhaven.com') return r.abort();
+    const head = { 'access-control-allow-origin': '*' };
+    if (u.pathname === '/logo.svg') return r.fulfill({ headers: head, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#0a8"/><circle cx="64" cy="64" r="36" fill="#fff"/></svg>' });
+    return r.fulfill({ headers: head, contentType: 'text/html', body: '<title>Models</title><link rel="icon" type="image/svg+xml" href="/logo.svg">' });
+  });
+  const q = await c.newPage(); q.on('pageerror', (x) => errs.push(x.message)); await q.goto('chrome://newtab/'); await q.waitForSelector('#engine');
+  const state = () => q.evaluate(async () => (await chrome.storage.local.get('state')).state);
+  await q.keyboard.press('Escape'); await q.click('#engine'); await q.click('.enghead >> text=Add a site');
+  await q.getByLabel('Site name').fill('My Models'); await q.getByLabel('Link of the results').fill('https://models.test/search?q=marsa'); await q.click('dialog .btn.main');
+  for (let n = 0; n < 40 && !Object.keys((await state())?.search?.icons ?? {}).some((k) => k.startsWith('c-')); n++) await q.waitForTimeout(200);
+  let st = await state(); const id = st.search.custom[0]?.id;
+  ok('the logo of an added site is detected', st.search.icons[id]?.startsWith('data:image/png') && st.search.icons[id].length < 20000, JSON.stringify(Object.keys(st.search.icons)));
+  ok('it survives a backup and restore', sanitize(st).search.icons[id] === st.search.icons[id]);
+  ok('unsafe pictures in a backup are dropped', !Object.keys(sanitize({ ...st, search: { ...st.search, icons: { [id]: 'https://x.com/a.png', nothing: st.search.icons[id] } } }).search.icons).length);
+  await q.click('#engine'); await q.waitForSelector(`[data-engine="${id}"] img.logo`);
+  await q.waitForSelector('[data-engine="polyhaven"] img.logo', { timeout: 8000 }).catch(() => {});
+  ok('a built-in site with only a letter gets its logo too', await q.locator('[data-engine="polyhaven"] img.logo').count() === 1);
+  ok('sites that already have a logo are not contacted', !asked.some((u) => /sketchfab|google\.com|youtube/.test(u)), asked.join(' '));
+  await q.click(`[data-engine="${id}"]`); ok('the search box shows the logo', await q.locator('#engine img.logo').count() === 1);
+  await q.click('#engine'); await q.screenshot({ path: 'shots/v-logos.png' });
+  await c.close(); fs.rmSync(dir2, { recursive: true, force: true });
+}
 ok('no errors', !errs.length, errs.join('\n'));
 await ctx.close(); fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED');

@@ -91,7 +91,7 @@ Plays the reminder sound the user chose. The background service worker cannot pl
 
 ### Host permission (https and http)
 ```
-Optional, requested only when the user turns on icon detection or enters a picture link. Reads the name and icon of a site the user adds. The site can be any address, so it cannot be listed in advance.
+Optional, requested only when the user turns on icon detection or enters a picture link. Reads the name and icon of a site the user adds, including sites added to the search menu, and the logo of search sites that have none. The site can be any address, so it cannot be listed in advance.
 ```
 
 ## Data usage

@@ -113,7 +113,7 @@ const DAY = /^\d{4}-\d\d-\d\d$/, MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
 /* ---------- search sites: the built-in ones, your own, and how the list is arranged ---------- */
 export const CATEGORIES = ['Web', 'My sites', '3D models', '3D textures and HDRI', 'Design inspiration', 'Graphics and photos', 'Fonts and icons', 'Ask AI', 'Learn', 'Media and social', 'Places and shopping'];
 export const TEST_WORD = 'marsa';
-export const noSearch = () => ({ custom: [], cats: [], moved: {}, hidden: [], folded: [], order: [], catOrder: [] });
+export const noSearch = () => ({ custom: [], cats: [], moved: {}, hidden: [], folded: [], order: [], catOrder: [], icons: {} });
 /** Every search site as id: [name, address, logo, category]. */
 export function allEngines(search) {
   const out = {};
@@ -157,6 +157,7 @@ function cleanSearch(raw) {
   s.folded = [...new Set(list(raw?.folded))].filter((c) => cats.includes(c));
   s.order = [...new Set(list(raw?.order))].filter((id) => typeof id === 'string' && Object.hasOwn(known, id));
   s.catOrder = [...new Set(list(raw?.catOrder))].filter((c) => cats.includes(c));
+  for (const [id, icon] of Object.entries(raw?.icons ?? {})) if (Object.hasOwn(known, id) && id !== 'default' && isPicture(icon) && icon.length < 60000) s.icons[id] = icon;
   return s;
 }
 

@@ -8,7 +8,7 @@ Marsa New Tab has no server. The developer receives no data from you, and the ex
 
 **Search.** What you type in the search bar goes to the search engine or sites you picked, when you press Enter. It is not recorded by the extension.
 
-**Site names and icons (optional).** If you allow it, the extension contacts a website you add to read its name and icon, or a picture link you enter. It sends no cookies and reads no other pages. It does not see your browsing.
+**Site names and icons (optional).** If you allow it, the extension contacts a website you add to read its name and icon, a search site in your search menu to get its logo, or a picture link you enter. It sends no cookies and reads no other pages. It does not see your browsing.
 
 **Weather (optional).** If you turn on the weather, the city name you search for and the chosen city's approximate position go to [Open-Meteo](https://open-meteo.com/en/terms), which provides the forecast and, like any website, sees your IP address. The extension never asks for your device's location. Nothing is sent while the weather is off.
 

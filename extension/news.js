@@ -1,5 +1,6 @@
 // What changed in each version, newest first. Shown once after an update, and in Settings under Help.
 export const NEWS = [
+  { version: '2.24.0', items: [['Logos for search sites', 'A site you add now shows its own logo. For older ones, open Edit list.']] },
   { version: '2.23.0', items: [['Search a whole group', 'In the search menu press Select all beside a group to search all its sites at once.']] },
   { version: '2.22.0', items: [['Favorites on top', 'In the search menu press Edit list, then drag categories, or the sites inside them, into your order.']] },
   { version: '2.21.0', items: [['More places to search', 'New groups for 3D models, textures, design, graphics, fonts and icons.'], ['Your own search sites', 'Open the search menu and press Add a site. Edit list hides what you don’t use and adds your own categories. Categories fold.']] },
